@@ -60,7 +60,7 @@
   },
   {
     "slug": "the-stranger",
-    "title": "Path of The Stranger",
+    "title": "Path of the Stranger",
     "type": "Video Game",
     "tag": "Fantasy · Exploration · Story",
     "subtitle": "Uncover the secrets beneath the ordinary.",
@@ -89,10 +89,12 @@
     "title": "The Stranger VR",
     "type": "Video Game",
     "tag": "Virtual Reality · Atmosphere",
-    "subtitle": "Little worlds with stories of their own.",
-    "summary": "Little worlds with stories of their own.",
+    "subtitle": "Step behind the bar of a cozy fantasy tavern.",
+    "summary": "The Stranger VR is a virtual reality bartending simulator set in the world of Eldenwood: Path of The Stranger. Players step behind the counter of a cozy fantasy tavern, preparing and serving drinks to customers in an immersive, hands-on experience.",
     "description": [
-      "An exploration of gameplay in virtual reality."
+      "The Stranger VR is a virtual reality bartending simulator inspired by the world of Eldenwood: Path of the Stranger. Set inside a cozy fantasy tavern, players take on the role of the bartender, preparing and serving drinks to the tavern's customers.\n",
+      "The project began as an exploration of one of the everyday jobs players could experience in Eldenwood: Path of the Stranger, reimagined as a standalone VR experience.",
+      "My main goal was to experiment with gameplay in virtual reality and understand how the medium changes the way players interact with a game. By focusing on a familiar activity like bartending, I explored how hands-on interactions, object manipulation, and the surrounding environment could make even simple tasks feel engaging and immersive."
     ],
     "image": "/assets/Screenshot 2026-11-25 at 22.07.29.jpg",
     "gallery": [
