@@ -113,10 +113,11 @@
     "title": "Market Run",
     "type": "Video Game",
     "tag": "World design · 2D Gameplay",
-    "subtitle": "Who am I? That's not important.",
-    "summary": "Who am I? That's not important.",
+    "subtitle": "Outrun the guards through a bustling medieval fantasy market.",
+    "summary": "Who am I? That's not important.\nMarket Run is a 2D fantasy game where players take on the role of a mysterious fugitive escaping through a medieval city market. By navigating between foreground, middle ground, and background layers, players weave between market stalls and avoid town guards as they make their way home.",
     "description": [
-      "A fantasy 2D game experimenting with the mechanics of 2D through layered gameplay."
+      "Market Run is a 2D fantasy game set in a bustling medieval city market. Players take on the role of a mysterious character on the run from the town guards. Who they are and what they've done isn't important, or so they claim. All that matters is making it home without getting caught.\n\nAs players race through the market, they must navigate between stalls, obstacles, and guards by moving across three playable layers: foreground, middle ground, and background.",
+      "My goal with this project was to explore the possibilities of 2D game development, particularly how layering could become part of the gameplay itself rather than simply adding visual depth. By allowing players to move between different layers of the environment, I wanted to create a more dynamic way of navigating a 2D world."
     ],
     "image": "/assets/Screenshot 2026-11-25 at 22.01.40.jpg",
     "gallery": [
