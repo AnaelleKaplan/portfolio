@@ -159,11 +159,14 @@
     "title": "The Ball",
     "type": "Video Game",
     "tag": "Visual Novel · Storytelling",
-    "subtitle": "Everyone aged 18 must attend the annual ball. Not everyone returns.",
-    "summary": "Everyone aged 18 must attend the annual ball. Not everyone returns.",
+    "subtitle": "Everyone turning eighteen must attend the annual royal ball. Not everyone returns.",
+    "summary": "A fantasy visual novel where every eighteen-year-old must attend the royal ball and find a partner, or risk mysteriously disappearing. Through dialogue choices, character interactions, and rhythm-based dancing, players navigate an enchanted evening where the promise of a happily ever after hides something far more sinister.",
     "description": [
-      "A Ren'Py visual novel.",
-      "Everyone aged 18 must attend the annual ball. Not everyone returns."
+      "Inspired by the storytelling structure of Broken Age, I designed this visual novel around two protagonists, Lyra and Caelan, who experience the same events from completely different perspectives. The idea is that players can choose which character's story to follow first, gradually uncovering how their seemingly separate worlds are connected.",
+      "Lyra lives in a kingdom where everyone turning eighteen must attend the annual royal ball to find their perfect match. Those who fail to find a partner mysteriously disappear, yet no one seems willing to question the tradition. With no interest in finding true love, Lyra reluctantly attends the ball, where players interact with other guests, make dialogue choices, and build relationships that influence their experience. When the dancing begins, the gameplay shifts into a rhythm minigame.",
+      "Meanwhile, Caelan lives alone in a tower, believing he has an important responsibility: once a year, he must match different shapes on a stained glass floor. Unaware of what lies beneath him, he carries out his task despite finding it quite strange; frankly, it's all he's ever known.",
+      "As their stories unfold, the two perspectives gradually reveal different pieces of the same mystery, challenging what each character believes about their world.",
+      "I created this project to experiment with visual-novel storytelling and game development in Ren'Py. I was especially interested in exploring how two interconnected perspectives could change the way players understand a story, alongside incorporating dialogue choices, relationship mechanics, and minigames into the experience."
     ],
     "image": "/assets/Screenshot 2026-11-25 at 21.47.48.jpg",
     "gallery": [
@@ -175,6 +178,8 @@
       "/assets/Screenshot 2026-11-25 at 21.56.18.jpg",
       "/assets/Screenshot 2026-11-25 at 21.57.08.jpg"
     ],
-    "gallery_layout": "rows"
+    "gallery_layout": "rows",
+    "external_label": "Playable Demo",
+    "external_url": "https://anaelle-kaplan.itch.io/the-ball"
   }
 ]
