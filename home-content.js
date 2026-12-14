@@ -11,6 +11,211 @@
   }
 
 
+  /* V33: Load only actual CMS images, near the viewport first.
+     A matching *SMALL.ext file is optional; missing previews never block the full photo. */
+  function createImageLoader(){
+    const style=document.createElement('style');
+    style.dataset.imageLoader='v33';
+    style.textContent=`
+      img.cms-photo-v33 {opacity:0 !important; transition:opacity .25s ease !important;}
+      img.cms-photo-v33[data-cms-image-ready="true"] {opacity:1 !important; filter:none !important;}
+      .memory-photo {background-color:#e9dfcf;}
+      .memory-photo:nth-child(3n) {background-color:#d6c4aa;}
+      .memory-photo:nth-child(4n) {background-color:#f2e9dc;}
+      .cms-photo-slot {background-color:#373032;}
+      .masonry:not(.justified-gallery) .image-tile.cms-photo-slot,
+      .gallery:not(.justified-gallery) button.cms-photo-slot {aspect-ratio:4 / 3; min-height:115px;}
+      .masonry.justified-gallery .image-tile.cms-photo-slot,
+      .gallery.justified-gallery button.cms-photo-slot {aspect-ratio:auto; min-height:0;}
+      .nav-polaroid {position:relative; overflow:hidden;}
+      .gallery button,.film-frame {position:relative;}
+      img.cms-preview-overlay {display:block; position:absolute; top:0; left:0; width:100% !important;
+        height:100% !important; object-fit:cover !important; filter:blur(6px) !important;
+        opacity:0; z-index:1; pointer-events:none; transition:opacity .2s ease;}
+      img.cms-preview-overlay[data-cms-preview-ready="true"] {opacity:1;}
+      .memory-photo > img.cms-preview-overlay {top:9px;left:9px;width:calc(100% - 18px) !important;
+        height:calc(100% - 32px) !important;}
+      .nav-polaroid > img.cms-preview-overlay {top:2px;left:2px;width:calc(100% - 4px) !important;
+        height:calc(100% - 8px) !important;}
+      .portrait > img.cms-preview-overlay {top:10px;left:10px;width:calc(100% - 20px) !important;
+        height:calc(100% - 20px) !important;}
+      .sketch-photo > img.cms-preview-overlay {top:8px;left:8px;width:calc(100% - 16px) !important;
+        height:calc(100% - 16px) !important;}
+      @media(max-width:520px){
+        .memory-photo > img.cms-preview-overlay {top:6px;left:6px;width:calc(100% - 12px) !important;
+          height:calc(100% - 26px) !important;}
+      }
+      @media (prefers-reduced-motion:reduce) {img.cms-photo-v33{transition:none !important;}
+        img.cms-preview-overlay{transition:none !important;}}
+    `;
+    document.head.appendChild(style);
+
+    const waiting=new Map();
+    const byTarget=new WeakMap();
+    let running=0;
+    const maxParallel=3;
+    let scheduled=false;
+    const nearObserver=typeof IntersectionObserver==='function'
+      ? new IntersectionObserver(entries=>{
+          for(const entry of entries){
+            const t=byTarget.get(entry.target);
+            if(t && t.status==='pending') t.near=entry.isIntersecting;
+          }
+          queueDrain();
+        },{rootMargin:'300px 0px 500px 0px',threshold:0}) : null;
+    window.addEventListener('scroll',queueDrain,{passive:true});
+    window.addEventListener('hashchange',queueDrain);
+
+    function previewUrl(url){
+      try{
+        const u=new URL(url,document.baseURI);
+        if(!/^https?:$/.test(u.protocol) || u.origin!==new URL(document.baseURI).origin) return '';
+        const path=u.pathname;
+        const last=path.lastIndexOf('/');
+        let name=decodeURIComponent(path.slice(last+1));
+        const match=name.match(/^(.*)(\.(?:jpe?g|png|webp|avif))$/i);
+        if(!match || /SMALL$/i.test(match[1])) return '';
+        u.pathname=path.slice(0,last+1)+encodeURIComponent(match[1]+'SMALL'+match[2]);
+        // Reuse the user's media folder. Example: my-photo.webp -> my-photoSMALL.webp
+        return u.href;
+      }catch(_){return '';}
+    }
+    function distance(t){
+      const r=t.target.getBoundingClientRect();
+      const h=window.innerHeight||800;
+      return r.bottom<0 ? -r.bottom : r.top>h ? r.top-h : 0;
+    }
+    function queueDrain(){
+      if(scheduled)return;
+      scheduled=true;
+      requestAnimationFrame(()=>{scheduled=false;drain();});
+    }
+    function drain(){
+      const visiblePending=[...waiting.values()].filter(t=>
+        t.status==='pending' && t.near && distance(t)===0);
+      if(running>=maxParallel && visiblePending.length){
+        // A visitor may jump directly to a lower section. Suspend a still-loading
+        // photo far away so the newly visible section gets a download slot.
+        const distant=[...waiting.values()]
+          .filter(t=>t.status==='loading' && distance(t)>window.innerHeight)
+          .sort((a,b)=>distance(b)-distance(a));
+        if(distant.length){
+          const t=distant[0];
+          t.img.onload=null;
+          t.img.onerror=null;
+          t.img.removeAttribute('src'); // abort its offscreen request
+          t.tiny?.remove();
+          t.tiny=null;
+          t.status='pending';
+          t.near=false;
+          running=Math.max(0,running-1);
+          nearObserver?.observe(t.target);
+        }
+      }
+      if(running>=maxParallel)return;
+      const list=[...waiting.values()].filter(t=>t.status==='pending' && t.near);
+      list.sort((a,b)=>{
+        const delta=distance(a)-distance(b);
+        return Math.abs(delta)>1?delta:(a.rank-b.rank) || (a.index-b.index);
+      });
+      for(const t of list){
+        if(running>=maxParallel)break;
+        begin(t);
+      }
+    }
+    function begin(t){
+      t.status='loading';
+      running++;
+      if(nearObserver)nearObserver.unobserve(t.target);
+      const img=t.img;
+      const fullUrl=t.source;
+      const smallUrl=previewUrl(fullUrl);
+      const offscreen=distance(t)>0;
+      // Load the full image ONCE, directly in its visible element.
+      // The optional SMALL overlay is separate; it cannot delay the real image.
+      if(smallUrl){
+        const tiny=document.createElement('img');
+        tiny.className='cms-preview-overlay';
+        tiny.alt='';
+        tiny.setAttribute('aria-hidden','true');
+        tiny.decoding='async';
+        tiny.fetchPriority='low';
+        tiny.onload=()=>{
+          if(t.cancelled || t.fullReady){tiny.remove();return;}
+          if(tiny.naturalWidth>0) tiny.dataset.cmsPreviewReady='true';
+        };
+        tiny.onerror=()=>tiny.remove();
+        img.after(tiny);
+        t.tiny=tiny;
+        tiny.src=smallUrl;
+      }
+      img.onload=()=>{
+        if(t.cancelled){finish(t);return;}
+        if(img.naturalWidth>0){
+          t.fullReady=true;
+          img.dataset.cmsImageReady='true';
+          t.tiny?.remove();
+          t.target.classList.remove('cms-photo-slot');
+          t.onReady?.();
+        }
+        finish(t);
+      };
+      img.onerror=()=>{
+        // Broken full photo: leave a flat frame or matching SMALL thumbnail.
+        img.removeAttribute('src');
+        finish(t);
+      };
+      img.loading='eager';
+      img.fetchPriority=offscreen?'low':'high';
+      img.src=fullUrl;
+      if(img.complete && img.naturalWidth>0)img.onload();
+    }
+    function finish(t){
+      if(t.status==='done')return;
+      t.status='done';
+      running=Math.max(0,running-1);
+      queueDrain();
+    }
+    function remove(img){
+      const t=waiting.get(img);
+      if(t){t.cancelled=true;nearObserver?.unobserve(t.target);t.tiny?.remove();waiting.delete(img);if(t.status==='loading')finish(t);}
+      img.onload=null;
+      img.onerror=null;
+      img.removeAttribute('src');
+      img.removeAttribute('srcset');
+      img.removeAttribute('data-cms-preview-ready');
+      img.removeAttribute('data-cms-image-ready');
+    }
+    let nextIndex=0;
+    function set(img,source,options={}){
+      if(!img)return;
+      remove(img);
+      img.classList.add('cms-photo-v33');
+      if(!source)return;
+      const target=options.target || img.closest('.memory-photo,.nav-polaroid,.portrait,.sketch-photo,.image-tile,.film-frame,.gallery button') || img;
+      const task={img,source:new URL(source,document.baseURI).href,target,onReady:options.onReady,
+                  rank:options.priority==='low'?2:options.priority==='high'?0:1,
+                  index:nextIndex++, status:'pending',near:false,cancelled:false,fullReady:false};
+      img.dataset.cmsFullSrc=task.source;
+      img.decoding='async';
+      // The browser must not prefetch offscreen full-resolution images on its own.
+      img.removeAttribute('loading');
+      img.removeAttribute('fetchpriority');
+      if(target.matches('.image-tile,.gallery button')) target.classList.add('cms-photo-slot');
+      waiting.set(img,task);
+      byTarget.set(target,task);
+      if(nearObserver)nearObserver.observe(target);
+      else {task.near=true;queueDrain();}
+      // Give immediately visible images a head-start instead of waiting for the observer callback.
+      if(distance(task)===0){task.near=true;queueDrain();}
+    }
+    return {set,remove};
+  }
+  const imageLoader=createImageLoader();
+
+  // Preserve the physical white Polaroid frames before site.json arrives.
+  document.querySelectorAll('.memory-photo').forEach(frame=>{frame.hidden=false;});
+
   /* V24: independent gallery layout choices from Pages CMS. */
   function galleryLayoutController(container, selector) {
     if (!container) return () => {};
@@ -111,42 +316,10 @@
     return siteRoot + encoded.join('/');
   }
   const put = (node, text) => { if(node && text !== undefined && text !== null) node.textContent = String(text); };
-  // Photos are exclusively sourced from CMS, never from HTML or built-in fallback art.
-  // Leave the frame empty until its actual selected image finishes loading.
-  function setCmsImage(img, source, options={}) {
-    if (!img) return;
-    img.classList.add('cms-photo');
-    img.removeAttribute('data-cms-image-ready');
-    // Abort stale onload callbacks when a CMS field changes.
-    img.onload=null;
-    img.onerror=null;
-    if (!source) {
-      img.removeAttribute('src');
-      img.removeAttribute('srcset');
-      return;
-    }
-    const wanted=new URL(source,document.baseURI).href;
-    if (options.priority==='high') {
-      img.loading='eager'; img.fetchPriority='high';
-    } else if (!img.hasAttribute('loading')) {
-      img.loading='lazy';
-    }
-    img.decoding='async';
-    img.onload=() => {
-      if (img.currentSrc === wanted || img.src === wanted) {
-        if (img.naturalWidth>0) {
-          img.dataset.cmsImageReady='true';
-          options.onReady?.();
-        }
-      }
-    };
-    img.onerror=()=>{
-      img.removeAttribute('src');
-      img.removeAttribute('data-cms-image-ready');
-    };
-    // A real image is never replaced with a temporary demo source.
-    if (img.src!==wanted) img.src=source;
-    if (img.complete && img.naturalWidth>0) img.onload();
+  // Only Pages CMS content supplies photo URLs. The visible-first loader handles
+  // loading priorities, optional SMALL previews, and missing images.
+  function setCmsImage(img,source,options={}){
+    imageLoader.set(img,source,options);
   }
   const visibleList = v => Array.isArray(v) ? v.filter(x => typeof x === 'string' && x.trim()) : [];
 
@@ -178,7 +351,7 @@
       b.append(img);
       b.addEventListener('click',()=>{
         const overlay=document.getElementById('overlay');
-        document.getElementById('overlay-image').src=img.src;
+        document.getElementById('overlay-image').src=src;
         document.getElementById('overlay-title').textContent=label;
         document.getElementById('overlay-text').textContent='';
         document.getElementById('overlay-text').style.display='none';
@@ -202,7 +375,7 @@
       visibleList(site.about_paragraphs).forEach(v=>{const p=document.createElement('p');p.textContent=v;tags?.before(p)});
     }
     const portrait=media(site.portrait);
-    setCmsImage(document.querySelector('.about .portrait img'), portrait, {priority:'high'});
+    setCmsImage(document.querySelector('.about .portrait img'), portrait, {priority:'normal'});
     fillWords(document.querySelector('.tiny-tags'), site.creative_fields);
     fillWords(document.querySelector('.tools-list'), site.tools, 'li');
     put(document.querySelector('.contact-kicker'), site.contact_kicker);
@@ -222,15 +395,17 @@
     for(const [field,id] of [['nav_about_image','about'],['nav_projects_image','projects'],['nav_stills_image','stills'],['nav_worlds_image','worlds']]) {
       const source=media(site[field]);
       const img=document.querySelector(`.nav-link[data-memory="${id}"] img`);
-      setCmsImage(img, source, {priority:'high'});
+      setCmsImage(img, source, {priority:'low'});
     }
     if (Array.isArray(site.memories)) {
       const photos=[...document.querySelectorAll('.memory-photo')];
       const sources=site.memories.slice(0,photos.length).map(media);
       photos.forEach((el,i)=>{
-        const src=sources[i];el.hidden=true;
+        const src=sources[i];
+        // Show the white Polaroid frame immediately. No hidden frame = no lazy-load deadlock.
+        el.hidden=!src;
         const img=el.querySelector('img');
-        setCmsImage(img,src,{priority:i<3?'high':'auto', onReady:()=>{el.hidden=false;}});
+        setCmsImage(img,src,{priority:i<3?'high':'normal'});
       });
     } else {
       document.querySelectorAll('.memory-photo').forEach(el=>{
