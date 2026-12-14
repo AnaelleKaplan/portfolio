@@ -284,77 +284,6 @@ body{overflow-x:clip}
 }
 @media(max-width:980px) { .masonry:not(.justified-gallery) {columns: 2;} }
 @media(max-width:520px) { .masonry:not(.justified-gallery) {columns: 1;} }
-/* PROJECT PAGE RAYS -- paste at the END of project.css */
-.light-layer::before {
-  background-image: url('../assets/light_rays_soft.webp');
-}
-/* V29 — Paste inside index.html's <style> near the end, before the closing style tag.
-   Prevent original placeholder photos/text from flashing before Pages CMS data loads. */
-.nav-polaroid img,
-.about .portrait img,
-.memory-photo img,
-.journal-entry .sketch-photo img {
-  opacity: 0 !important;
-  transition: opacity .24s ease !important;
-}
-.nav-polaroid img[data-cms-image-ready="true"],
-.about .portrait img[data-cms-image-ready="true"],
-.memory-photo img[data-cms-image-ready="true"],
-.journal-entry .sketch-photo img[data-cms-image-ready="true"] {
-  opacity: 1 !important;
-}
-html:not(.cms-site-ready) .about-copy,
-html:not(.cms-site-ready) .contact-kicker,
-html:not(.cms-site-ready) .footer > h2,
-html:not(.cms-site-ready) .footer > p,
-html:not(.cms-projects-ready) .journal-list {
-  visibility: hidden;
-}
-@media (prefers-reduced-motion: reduce) {
-  .nav-polaroid img, .about .portrait img, .memory-photo img,
-  .journal-entry .sketch-photo img {transition:none!important;}
-}
-/* V30 HOME PAGE RECOVERY*/
-
-/* Essential content must never depend on a successful CMS request. */
-html:not(.cms-site-ready) .about-copy,
-html:not(.cms-site-ready) .contact-kicker,
-html:not(.cms-site-ready) .footer > h2,
-html:not(.cms-site-ready) .footer > p,
-html:not(.cms-projects-ready) .journal-list {
-  visibility: visible !important;
-}
-
-/* Override V29's opacity:0!important, which can otherwise leave every image blank. */
-.nav-polaroid img,
-.about .portrait img,
-.memory-photo img,
-.journal-entry .sketch-photo img {
-  opacity: 1 !important;
-}
-
-/* Keep OLD placeholder images hidden while CMS replaces the image paths.
-   If CMS fails, reveal the fallback photographs after 3s instead of staying blank. */
-html:not(.cms-site-ready) .nav-polaroid img,
-html:not(.cms-site-ready) .about .portrait img,
-html:not(.cms-site-ready) .memory-photo img,
-html:not(.cms-projects-ready) .journal-entry .sketch-photo img {
-  visibility: hidden;
-  animation: cms-recovery-fallback 0s 3s forwards;
-}
-
-@keyframes cms-recovery-fallback {
-  to { visibility: visible; }
-}
-
-/* Fade in the CMS-selected images when their image URLs are ready. */
-@media (prefers-reduced-motion: reduce) {
-  .nav-polaroid img, .about .portrait img,
-  .memory-photo img, .journal-entry .sketch-photo img {
-    transition: none !important;
-  }
-}
-
 </style>
 </head>
 <body>
@@ -380,10 +309,10 @@ html:not(.cms-projects-ready) .journal-entry .sketch-photo img {
 <nav class="topnav" aria-label="Portfolio sections">
   <a class="logo" href="#hero">Anaelle Kaplan</a>
   <div class="navlinks">
-    <a class="nav-link" data-memory="about" href="#about"><span class="nav-polaroid"><img src="assets/girl_autumn.webp" alt=""></span>About</a>
-    <a class="nav-link" data-memory="projects" href="#projects"><span class="nav-polaroid"><img src="assets/fantasy_ruins.webp" alt=""></span>Projects</a>
-    <a class="nav-link" data-memory="stills" href="#stills"><span class="nav-polaroid"><img src="assets/stills_woods.webp" alt=""></span>Stills</a>
-    <a class="nav-link" data-memory="worlds" href="#worlds"><span class="nav-polaroid"><img src="assets/world_cozy.webp" alt=""></span>Worlds</a>
+    <a class="nav-link" data-memory="about" href="#about"><span class="nav-polaroid"><img alt="" decoding="async"></span>About</a>
+    <a class="nav-link" data-memory="projects" href="#projects"><span class="nav-polaroid"><img alt="" decoding="async"></span>Projects</a>
+    <a class="nav-link" data-memory="stills" href="#stills"><span class="nav-polaroid"><img alt="" decoding="async"></span>Stills</a>
+    <a class="nav-link" data-memory="worlds" href="#worlds"><span class="nav-polaroid"><img alt="" decoding="async"></span>Worlds</a>
   </div>
 </nav>
 <div class="toast" id="toast" role="status" aria-live="polite"><span class="toast-symbol" aria-hidden="true">✧</span><span class="toast-lines"><small>New memory found</small><strong id="toast-title">About</strong></span></div>
@@ -396,13 +325,11 @@ html:not(.cms-projects-ready) .journal-entry .sketch-photo img {
   <section class="about" id="about">
     <div class="autumn-arch" id="autumn-arch" aria-hidden="true"><img src="assets/autumn_tree_arch.webp" alt=""></div>
     <div class="about-inner">
-      <div class="portrait"><img src="assets/girl_autumn.webp" alt="Placeholder portrait in golden autumn trees"></div>
+      <div class="portrait"><img alt="Portfolio portrait" loading="lazy" decoding="async"></div>
       <div class="about-copy">
         <h1>Hi, I'm <em>Anaelle.</em></h1>
-        <p>I'm a filmmaker, game creator and storyteller drawn to growing up, finding belonging, and the strange magic hiding in ordinary places.</p>
-        <p>I like making things that feel lived in — whether it's a film, a game, or a place someone can get lost in.</p>
-        <div class="tiny-tags"><span>Cinematography</span><span>Game design</span><span>Worldbuilding</span></div>
-        <div class="tools"><h2 class="tools-label">A few tools I use</h2><ul class="tools-list"><li><em>Unity</em></li><li><em>Figma</em></li><li><em>Premiere Pro</em></li><li><em>After Effects</em></li><li><em>ChatGPT</em></li></ul></div>
+        <div class="tiny-tags"></div>
+        <div class="tools"><h2 class="tools-label">A few tools I use</h2><ul class="tools-list"></ul></div>
       </div>
     </div>
   </section>
@@ -420,32 +347,16 @@ html:not(.cms-projects-ready) .journal-entry .sketch-photo img {
           </svg>
         </div>
         <div class="journal-intro"><div class="overline">Field notes · selected works</div><h2>Projects</h2></div>
-        <div class="journal-list">
-          <a id="journal-trust-the-plan" class="journal-entry" href="projects/trust-the-plan.html" data-kind="Video Game" data-name="Trust The Plan" data-image="assets/friends_sunset.webp" data-description="A coming-of-age story about friendship, the fear of replacement, and the worlds we create together.">
-            <span class="sketch-photo" style="--tilt:-.7deg"><img src="assets/friends_sunset.webp" alt="Friends watching a golden sunset, placeholder film image"><svg class="scribble" viewBox="0 0 600 340" preserveAspectRatio="none"><path d="M10 7 Q200 0 592 10 L597 329 Q260 338 9 329 Z"/></svg></span>
-            <span class="entry-copy"><span class="entry-type">Video Game</span><h3>Trust The Plan</h3><p>A narrative-driven game combining live-action cutscenes with strategy gameplay.</p></span>
+        <div class="journal-list"></div>
+        <template id="journal-entry-template">
+          <a class="journal-entry" href="#">
+            <span class="sketch-photo" style="--tilt:-.7deg">
+              <img alt="" loading="lazy" decoding="async">
+              <svg class="scribble" viewBox="0 0 600 340" preserveAspectRatio="none"><path d="M10 7 Q200 0 592 10 L597 329 Q260 338 9 329 Z"/></svg>
+            </span>
+            <span class="entry-copy"><span class="entry-type"></span><h3></h3><p></p></span>
           </a>
-          <a id="journal-between-the-trees" class="journal-entry" href="projects/between-the-trees.html" data-kind="Game design" data-name="Between the Trees" data-image="assets/fantasy_ruins.webp" data-description="A placeholder for a game project: environments, fantasy storytelling, and immersive exploration.">
-            <span class="sketch-photo" style="--tilt:.8deg"><img src="assets/fantasy_ruins.webp" alt="Fantasy ruins, placeholder game project"><svg class="scribble" viewBox="0 0 600 340" preserveAspectRatio="none"><path d="M6 11 Q280 2 594 9 L598 330 Q200 337 6 331 Z"/></svg></span>
-            <span class="entry-copy"><span class="entry-type">Video game</span><h3>Between the Trees</h3><p>Somewhere between adventure and memory.</p></span>
-          </a>
-          <a id="journal-a-place-to-return-to" class="journal-entry" href="projects/a-place-to-return-to.html" data-kind="World design" data-name="A Place to Return To" data-image="assets/cottage_game.webp" data-description="A placeholder for cozy Minecraft builds, imagined villages, and game environments.">
-            <span class="sketch-photo" style="--tilt:-.6deg"><img src="assets/cottage_game.webp" alt="Warm lantern-lit house, placeholder world design"><svg class="scribble" viewBox="0 0 600 340" preserveAspectRatio="none"><path d="M9 6 Q300 1 590 7 L597 326 Q295 343 8 329 Z"/></svg></span>
-            <span class="entry-copy"><span class="entry-type">Worldbuilding</span><h3>A Place to Return To</h3><p>Little worlds with stories of their own.</p></span>
-          </a>
-          <a id="journal-dragon-forest-scene" class="journal-entry" href="projects/dragon-forest-scene.html" data-kind="3D / craft" data-name="Dragon Forest Scene" data-image="assets/world_falls.webp" data-description="A small illuminated fantasy forest scene made through 3D modeling, printing, and physical craft.">
-            <span class="sketch-photo" style="--tilt:.4deg"><img src="assets/world_falls.webp" alt="Enchanted forest, placeholder physical project"><svg class="scribble" viewBox="0 0 600 340" preserveAspectRatio="none"><path d="M11 9 Q350 0 590 9 L594 329 Q250 337 8 326 Z"/></svg></span>
-            <span class="entry-copy"><span class="entry-type">Creative project</span><h3>Dragon Forest Scene</h3><p>One small fantasy world, built by hand.</p></span>
-          </a>
-          <a id="journal-last-summer-tape" class="journal-entry" href="projects/last-summer-tape.html" data-kind="Short film" data-name="Last Summer Tape" data-image="assets/stills_people.webp" data-description="A placeholder film about summer memories, growing up, and the places we remember.">
-            <span class="sketch-photo" style="--tilt:-.5deg"><img src="assets/stills_people.webp" alt="Sunlit cinematic placeholder for a short film"><svg class="scribble" viewBox="0 0 600 340" preserveAspectRatio="none"><path d="M11 9 Q250 0 590 8 L596 327 Q280 339 8 330 Z"/></svg></span>
-            <span class="entry-copy"><span class="entry-type">Short film</span><h3>Last Summer Tape</h3><p>Some summers stay with you.</p></span>
-          </a>
-          <a id="journal-lantern-paths" class="journal-entry" href="projects/lantern-paths.html" data-kind="World design" data-name="Lantern Paths" data-image="assets/world_minecraft.webp" data-description="A placeholder for cozy Minecraft builds, imagined villages, and game environments.">
-            <span class="sketch-photo" style="--tilt:.6deg"><img src="assets/world_minecraft.webp" alt="Cozy game-world placeholder"><svg class="scribble" viewBox="0 0 600 340" preserveAspectRatio="none"><path d="M7 11 Q290 2 594 9 L597 331 Q190 338 7 327 Z"/></svg></span>
-            <span class="entry-copy"><span class="entry-type">Worldbuilding</span><h3>Lantern Paths</h3><p>Warm windows and worlds worth wandering through.</p></span>
-          </a>
-        </div>
+        </template>
         <div class="journal-ornament">to be continued</div>
       </div>
     </div>
@@ -459,9 +370,9 @@ html:not(.cms-projects-ready) .journal-entry .sketch-photo img {
   <h2 class="section-heading">Worldbuilding</h2>
   <div class="masonry" id="worlds-gallery"></div>
 </section>
-<footer class="footer" id="contact"><div class="contact-kicker">Every good story begins somewhere</div><h2>Let's make <em>something new.</em></h2><p>Have a story, a world, or a collaboration in mind? I'd love to hear about it.</p>
-    <a class="email-link" href="mailto:your-email@example.com?subject=Let's%20make%20something%20new"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.5"><rect x="2.5" y="5" width="19" height="14" rx="1"/><path d="M3 6l9 7 9-7"/></svg><span>your-email@example.com</span></a>
-
+<footer class="footer" id="contact"><div class="contact-kicker">Every good story begins somewhere</div><h2>Let's make <em>something new.</em></h2><p></p>
+    <a class="email-link" href="#" hidden><svg viewBox="0 0 24 24" fill="none" stroke-width="1.5"><rect x="2.5" y="5" width="19" height="14" rx="1"/><path d="M3 6l9 7 9-7"/></svg><span></span></a>
+    </footer>
 <div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-label="Image or project detail">
   <div class="overlay-panel"><button class="overlay-close" id="close-overlay" aria-label="Close">×</button><img id="overlay-image" alt="Expanded artwork"><div class="popup-info"><h3 id="overlay-title"></h3><p id="overlay-text"></p></div></div>
 </div>
@@ -469,39 +380,31 @@ html:not(.cms-projects-ready) .journal-entry .sketch-photo img {
 (() => {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  // Positions of photo memories. Only content/site.json supplies their image URLs.
   const photos = [
-    ['orange_sunset.webp','5%','8vh','24vw','-8deg',1.01,'4 / 3'],
-    ['friends_sunset.webp','34%','6vh','31vw','5deg',1.06,'5 / 3'],
-    ['cinema_faces.webp','76%','18vh','23vw','-5deg',1.17,'4 / 3'],
-    ['portrait.webp','13%','57vh','23vw','4deg',1.11,'4 / 3'],
-    ['warm_field.webp','51%','54vh','24vw','-7deg',1.24,'4 / 3'],
-    ['stills_tower.webp','77%','74vh','20vw','6deg',1.15,'4 / 3'],
-    ['stills_woods.webp','-2%','101vh','26vw','4deg',1.09,'5 / 3'],
-    ['friendship.webp','34%','108vh','28vw','-6deg',1.25,'4 / 3'],
-    ['lake_sunset.webp','70%','118vh','25vw','6deg',1.13,'5 / 3'],
-    ['girl_autumn.webp','11%','156vh','24vw','-7deg',1.22,'4 / 3'],
-    ['stills_people.webp','47%','160vh','33vw','3deg',1.36,'5 / 3'],
-    ['cottage_game.webp','82%','163vh','20vw','-4deg',1.13,'4 / 3']
+    ['5%','8vh','24vw','-8deg',1.01,'4 / 3'],
+    ['34%','6vh','31vw','5deg',1.06,'5 / 3'],
+    ['76%','18vh','23vw','-5deg',1.17,'4 / 3'],
+    ['13%','57vh','23vw','4deg',1.11,'4 / 3'],
+    ['51%','54vh','24vw','-7deg',1.24,'4 / 3'],
+    ['77%','74vh','20vw','6deg',1.15,'4 / 3'],
+    ['-2%','101vh','26vw','4deg',1.09,'5 / 3'],
+    ['34%','108vh','28vw','-6deg',1.25,'4 / 3'],
+    ['70%','118vh','25vw','6deg',1.13,'5 / 3'],
+    ['11%','156vh','24vw','-7deg',1.22,'4 / 3'],
+    ['47%','160vh','33vw','3deg',1.36,'5 / 3'],
+    ['82%','163vh','20vw','-4deg',1.13,'4 / 3']
   ];
   const stage = document.getElementById('photo-stage');
-  photos.forEach(([file,left,top,w,rot,speed,aspect]) => {
+  photos.forEach(([left,top,w,rot,speed,aspect]) => {
     const div=document.createElement('div');div.className='memory-photo';
     div.style.cssText=`--left:${left};--top:${top};--w:${w};--rot:${rot};--aspect:${aspect};`;
     div.dataset.speed=speed;
-    const img=document.createElement('img');img.src='assets/'+file;img.alt='A warm cinematic memory';img.loading=(parseFloat(top)<90?'eager':'lazy');img.decoding='async';
+    div.hidden=true; // No empty photo frames before a real image is ready.
+    const img=document.createElement('img');
+    img.alt='Portfolio memory';img.loading=(parseFloat(top)<90?'eager':'lazy');
+    img.decoding='async';
     div.appendChild(img);stage.appendChild(div);
-  });
-  const gallery = {
-    stills:['stills_woods.webp','friends_sunset.webp','stills_tower.webp','portrait.webp','orange_sunset.webp','stills_people.webp','girl_autumn.webp','warm_field.webp','cinema_faces.webp'],
-    worlds:['world_minecraft.webp','world_falls.webp','world_cozy.webp','world_mountain.webp','fantasy_ruins.webp','cottage_game.webp','world_falls.webp','world_minecraft.webp','world_cozy.webp']
-  };
-  Object.entries(gallery).forEach(([id, images])=>{
-    const el=document.getElementById(id+'-gallery');
-    images.forEach((file,i)=>{
-      const b=document.createElement('button');b.className='image-tile';b.style.setProperty('--tilt',((i%5)-2)*.34+'deg');b.type='button';b.setAttribute('aria-label','View image '+(i+1));
-      const img=document.createElement('img');img.src='assets/'+file;img.loading='lazy';img.decoding='async';img.alt=id==='stills'?'Placeholder cinematic film still':'Placeholder fantasy or block-built game world';
-      b.appendChild(img);b.addEventListener('click',()=>showOverlay(img.src,id==='stills'?'Stills':'Worldbuilding',''));el.appendChild(b);
-    });
   });
   const overlay=document.getElementById('overlay'), overlayImage=document.getElementById('overlay-image'), overlayTitle=document.getElementById('overlay-title'), overlayText=document.getElementById('overlay-text');
   function showOverlay(src,title,text){overlayImage.src=src;overlayTitle.textContent=title;overlayText.textContent=text;overlayText.style.display=text?'block':'none';overlay.classList.add('open');document.body.style.overflow='hidden'}

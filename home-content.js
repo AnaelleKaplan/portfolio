@@ -77,6 +77,17 @@
   const selectWorldsLayout = galleryLayoutController(document.getElementById('worlds-gallery'), '.image-tile');
   selectStillsLayout('masonry');
   selectWorldsLayout('rows');
+
+  // The old AI-generated demo images must never be displayed, even if a legacy
+  // Pages CMS field still contains one of their original default paths.
+  const demoPhotos=new Set([
+    'girl_autumn.webp','fantasy_ruins.webp','stills_woods.webp','world_cozy.webp',
+    'friends_sunset.webp','cottage_game.webp','world_falls.webp',
+    'stills_people.webp','world_minecraft.webp','orange_sunset.webp',
+    'cinema_faces.webp','portrait.webp','warm_field.webp',
+    'stills_tower.webp','friendship.webp','lake_sunset.webp',
+    'world_mountain.webp'
+  ]);
   const siteRoot = './';
   const validSlug = v => typeof v === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v);
   function media(path) {
@@ -86,6 +97,7 @@
     // Encode each filename segment for the browser while rejecting path traversal.
     const raw = path.trim().replace(/^(\.\.\/)+/, '').replace(/^\/?(?:\.\/)?/, '');
     if (!/^(assets|videos)\//.test(raw)) return '';
+    if (/^assets\/[^/]+$/.test(raw) && demoPhotos.has(raw.slice(7).toLowerCase())) return '';
     const segments = raw.split('/');
     if (segments.some(s => !s)) return '';
     const encoded = [];
@@ -99,26 +111,42 @@
     return siteRoot + encoded.join('/');
   }
   const put = (node, text) => { if(node && text !== undefined && text !== null) node.textContent = String(text); };
-  // A CMS image stays invisible until its chosen file loads; old placeholder srcs
-  // in the static HTML can never flash on screen before content/site.json arrives.
-  function setCmsImage(img, source) {
+  // Photos are exclusively sourced from CMS, never from HTML or built-in fallback art.
+  // Leave the frame empty until its actual selected image finishes loading.
+  function setCmsImage(img, source, options={}) {
     if (!img) return;
-    delete img.dataset.cmsImageReady;
-    const next = source || img.getAttribute('src');
-    if (!next) return;
-    let expected;
-    try { expected = new URL(next, document.baseURI).href; }
-    catch { return; }
-    const ready = () => {
-      if (img.src === expected && img.naturalWidth > 0) img.dataset.cmsImageReady = 'true';
+    img.classList.add('cms-photo');
+    img.removeAttribute('data-cms-image-ready');
+    // Abort stale onload callbacks when a CMS field changes.
+    img.onload=null;
+    img.onerror=null;
+    if (!source) {
+      img.removeAttribute('src');
+      img.removeAttribute('srcset');
+      return;
+    }
+    const wanted=new URL(source,document.baseURI).href;
+    if (options.priority==='high') {
+      img.loading='eager'; img.fetchPriority='high';
+    } else if (!img.hasAttribute('loading')) {
+      img.loading='lazy';
+    }
+    img.decoding='async';
+    img.onload=() => {
+      if (img.currentSrc === wanted || img.src === wanted) {
+        if (img.naturalWidth>0) {
+          img.dataset.cmsImageReady='true';
+          options.onReady?.();
+        }
+      }
     };
-    img.addEventListener('load', ready, {once:true});
-    if(source) img.src = source;
-    if(img.complete) ready();
-  }
-  function showExistingImagesAfterFailure() {
-    document.querySelectorAll('.nav-polaroid img, .about .portrait img, .memory-photo img, .journal-entry .sketch-photo img')
-      .forEach(img => setCmsImage(img, null));
+    img.onerror=()=>{
+      img.removeAttribute('src');
+      img.removeAttribute('data-cms-image-ready');
+    };
+    // A real image is never replaced with a temporary demo source.
+    if (img.src!==wanted) img.src=source;
+    if (img.complete && img.naturalWidth>0) img.onload();
   }
   const visibleList = v => Array.isArray(v) ? v.filter(x => typeof x === 'string' && x.trim()) : [];
 
@@ -145,7 +173,8 @@
       b.type='button'; b.className='image-tile';
       b.style.setProperty('--tilt', (((i%5)-2)*.34)+'deg');
       b.setAttribute('aria-label',`View ${label.toLowerCase()} image ${i+1}`);
-      const img=document.createElement('img');img.src=src;img.loading='lazy';img.decoding='async';img.alt=`${label} image ${i+1}`;
+      const img=document.createElement('img');img.loading='lazy';img.decoding='async';img.alt=`${label} image ${i+1}`;
+      setCmsImage(img,src);
       b.append(img);
       b.addEventListener('click',()=>{
         const overlay=document.getElementById('overlay');
@@ -173,7 +202,7 @@
       visibleList(site.about_paragraphs).forEach(v=>{const p=document.createElement('p');p.textContent=v;tags?.before(p)});
     }
     const portrait=media(site.portrait);
-    setCmsImage(document.querySelector('.about .portrait img'), portrait);
+    setCmsImage(document.querySelector('.about .portrait img'), portrait, {priority:'high'});
     fillWords(document.querySelector('.tiny-tags'), site.creative_fields);
     fillWords(document.querySelector('.tools-list'), site.tools, 'li');
     put(document.querySelector('.contact-kicker'), site.contact_kicker);
@@ -193,17 +222,21 @@
     for(const [field,id] of [['nav_about_image','about'],['nav_projects_image','projects'],['nav_stills_image','stills'],['nav_worlds_image','worlds']]) {
       const source=media(site[field]);
       const img=document.querySelector(`.nav-link[data-memory="${id}"] img`);
-      setCmsImage(img, source);
+      setCmsImage(img, source, {priority:'high'});
     }
     if (Array.isArray(site.memories)) {
       const photos=[...document.querySelectorAll('.memory-photo')];
       const sources=site.memories.slice(0,photos.length).map(media);
       photos.forEach((el,i)=>{
-        const src=sources[i];el.hidden=!src;
-        if (src) setCmsImage(el.querySelector('img'), src);
+        const src=sources[i];el.hidden=true;
+        const img=el.querySelector('img');
+        setCmsImage(img,src,{priority:i<3?'high':'auto', onReady:()=>{el.hidden=false;}});
       });
     } else {
-      document.querySelectorAll('.memory-photo img').forEach(img => setCmsImage(img, null));
+      document.querySelectorAll('.memory-photo').forEach(el=>{
+        el.hidden=true;
+        setCmsImage(el.querySelector('img'),null);
+      });
     }
     drawGallery('stills',site.stills,'Stills');
     drawGallery('worlds',site.worlds,'Worldbuilding');
@@ -219,7 +252,7 @@
     if(!parent) return;
     const old=[...parent.querySelectorAll('.journal-entry')];
     const bySlug=new Map(old.map(node=>[node.id.replace(/^journal-/,''),node]));
-    const sample=old[0];
+    const sample=document.getElementById('journal-entry-template')?.content.querySelector('.journal-entry');
     const fragment=document.createDocumentFragment();
     const knownPaths=new Set(['trust-the-plan','between-the-trees','a-place-to-return-to','dragon-forest-scene','last-summer-tape','lantern-paths']);
     let count=0;
@@ -233,7 +266,7 @@
       link.dataset.name=p.title;
       link.dataset.description=p.summary||'';
       const thumbnail=media(p.image);
-      if(thumbnail) link.dataset.image=thumbnail;
+      if(thumbnail) link.dataset.image=thumbnail; else delete link.dataset.image;
       setCmsImage(link.querySelector('.sketch-photo img'), thumbnail);
       put(link.querySelector('.entry-type'),p.type||'Project');
       put(link.querySelector('.entry-copy h3'),p.title);
@@ -255,13 +288,11 @@
     }
   }
   loadJson('content/site.json').then(applySite).catch(err=>{
-    console.warn('Using built-in site content:',err);
+    console.warn('Site content unavailable; leaving photos empty:',err);
     document.documentElement.classList.add('cms-site-ready');
-    showExistingImagesAfterFailure();
   });
   loadJson('content/projects.json').then(applyProjects).catch(err=>{
-    console.warn('Using built-in project content:',err);
+    console.warn('Project content unavailable; journal stays empty:',err);
     document.documentElement.classList.add('cms-projects-ready');
-    document.querySelectorAll('.journal-entry .sketch-photo img').forEach(img=>setCmsImage(img,null));
   });
 })();

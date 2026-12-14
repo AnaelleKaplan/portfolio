@@ -91,6 +91,17 @@
   }
   const selectProjectLayout = galleryLayoutController(document.querySelector('.gallery'), 'button');
   selectProjectLayout('rows');
+
+  // The old AI-generated demo images must never be displayed, even if a legacy
+  // Pages CMS field still contains one of their original default paths.
+  const demoPhotos=new Set([
+    'girl_autumn.webp','fantasy_ruins.webp','stills_woods.webp','world_cozy.webp',
+    'friends_sunset.webp','cottage_game.webp','world_falls.webp',
+    'stills_people.webp','world_minecraft.webp','orange_sunset.webp',
+    'cinema_faces.webp','portrait.webp','warm_field.webp',
+    'stills_tower.webp','friendship.webp','lake_sunset.webp',
+    'world_mountain.webp'
+  ]);
   const root=document.body;
   const slug=root.dataset.projectSlug || new URLSearchParams(location.search).get('slug');
   if (!slug) return;
@@ -101,6 +112,7 @@
     // Encode each filename segment for the browser while rejecting path traversal.
     const raw = path.trim().replace(/^(\.\.\/)+/, '').replace(/^\/?(?:\.\/)?/, '');
     if (!/^(assets|videos)\//.test(raw)) return '';
+    if (/^assets\/[^/]+$/.test(raw) && demoPhotos.has(raw.slice(7).toLowerCase())) return '';
     const segments = raw.split('/');
     if (segments.some(s => !s)) return '';
     const encoded = [];
@@ -218,6 +230,8 @@
         image.src=poster;
         image.alt=`${project.title} project image`;
         image.decoding='async';
+        image.loading='eager';
+        image.fetchPriority='high';
         image.className='cms-project-poster';
         frame.classList.add('cms-poster-only');
         frame.replaceChildren(image);
@@ -275,6 +289,7 @@
       document.querySelector('.gallery')?.classList.add('cms-gallery-ready');
     });
 })();
+
 /* V31: Show the same favicon on all project pages. */
 (() => {
   const icon = document.querySelector('link[rel="icon"]') || document.createElement('link');
