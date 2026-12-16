@@ -94,7 +94,7 @@ content:
           multiple:
             max: 12
       - name: stills
-        label: Cinematic stills gallery
+        label: Stills — main images (Ordered rows / collage fallback)
         type: image
         options:
           media: images
@@ -102,7 +102,7 @@ content:
             max: 24
       - name: stills_layout
         label: Stills gallery appearance
-        description: Loose collage is the original look; ordered rows follows image order.
+        description: Ordered rows uses the main images above. Loose collage can instead use the separate LEFT / CENTER / RIGHT lists below.
         type: select
         options:
           values:
@@ -110,8 +110,32 @@ content:
               label: Loose collage — staggered columns
             - name: rows
               label: Ordered rows — left to right
+      - name: stills_left
+        label: Loose collage only — Stills LEFT column
+        description: Only used when this gallery is set to Loose collage. Select images from top to bottom. Ignored in Ordered rows.
+        type: image
+        options:
+          media: images
+          multiple:
+            max: 24
+      - name: stills_center
+        label: Loose collage only — Stills CENTER column
+        description: Only used when this gallery is set to Loose collage. Select images from top to bottom. Ignored in Ordered rows.
+        type: image
+        options:
+          media: images
+          multiple:
+            max: 24
+      - name: stills_right
+        label: Loose collage only — Stills RIGHT column
+        description: Only used when this gallery is set to Loose collage. Select images from top to bottom. Ignored in Ordered rows.
+        type: image
+        options:
+          media: images
+          multiple:
+            max: 24
       - name: worlds
-        label: Worldbuilding gallery
+        label: Worldbuilding — main images (Ordered rows / collage fallback)
         type: image
         options:
           media: images
@@ -119,7 +143,7 @@ content:
             max: 24
       - name: worlds_layout
         label: Worldbuilding gallery appearance
-        description: Ordered rows follows the order of your images in Pages CMS.
+        description: Ordered rows uses the main images above. Loose collage can instead use the separate LEFT / CENTER / RIGHT lists below.
         type: select
         options:
           values:
@@ -127,6 +151,30 @@ content:
               label: Loose collage — staggered columns
             - name: rows
               label: Ordered rows — left to right
+      - name: worlds_left
+        label: Loose collage only — Worldbuilding LEFT column
+        description: Only used when this gallery is set to Loose collage. Select images from top to bottom. Ignored in Ordered rows.
+        type: image
+        options:
+          media: images
+          multiple:
+            max: 24
+      - name: worlds_center
+        label: Loose collage only — Worldbuilding CENTER column
+        description: Only used when this gallery is set to Loose collage. Select images from top to bottom. Ignored in Ordered rows.
+        type: image
+        options:
+          media: images
+          multiple:
+            max: 24
+      - name: worlds_right
+        label: Loose collage only — Worldbuilding RIGHT column
+        description: Only used when this gallery is set to Loose collage. Select images from top to bottom. Ignored in Ordered rows.
+        type: image
+        options:
+          media: images
+          multiple:
+            max: 24
   - name: projects
     label: Projects — journal and pages
     type: file
@@ -170,7 +218,7 @@ content:
         options:
           media: images
       - name: gallery
-        label: Project gallery images
+        label: Project gallery — main images (Ordered rows / collage fallback)
         type: image
         options:
           media: images
@@ -178,7 +226,7 @@ content:
             max: 24
       - name: gallery_layout
         label: This project's gallery appearance
-        description: Choose independently for each project. Ordered rows is the default.
+        description: Choose independently for each project. Ordered rows uses the main project gallery; Loose collage can use custom columns below.
         type: select
         options:
           values:
@@ -186,6 +234,30 @@ content:
               label: Loose collage — staggered columns
             - name: rows
               label: Ordered rows — left to right
+      - name: gallery_left
+        label: Loose collage only — Project LEFT column
+        description: Only used when this gallery is set to Loose collage. Select images from top to bottom. Ignored in Ordered rows.
+        type: image
+        options:
+          media: images
+          multiple:
+            max: 24
+      - name: gallery_center
+        label: Loose collage only — Project CENTER column
+        description: Only used when this gallery is set to Loose collage. Select images from top to bottom. Ignored in Ordered rows.
+        type: image
+        options:
+          media: images
+          multiple:
+            max: 24
+      - name: gallery_right
+        label: Loose collage only — Project RIGHT column
+        description: Only used when this gallery is set to Loose collage. Select images from top to bottom. Ignored in Ordered rows.
+        type: image
+        options:
+          media: images
+          multiple:
+            max: 24
       - name: video
         label: Uploaded video file (optional)
         type: file
