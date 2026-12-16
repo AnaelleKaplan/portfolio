@@ -390,12 +390,9 @@
     if(layout==='masonry' && hasColumns){
       return groups.flatMap((group,column)=>group.map(src=>({src,column})));
     }
-    if(legacy.length) return legacy.map(src=>({src,column:null}));
-    // If no legacy list exists, the separate columns also work in Rows mode.
-    const result=[];
-    const max=Math.max(0,...groups.map(g=>g.length));
-    for(let i=0;i<max;i++) for(const group of groups) if(group[i])result.push({src:group[i],column:null});
-    return result;
+    // Rows always uses the original ordered image list, never custom columns.
+    // Loose collage also uses this list as the fallback if all columns are empty.
+    return legacy.map(src=>({src,column:null}));
   }
   function drawGallery(id, images, label, columns=[[],[],[]], layout='masonry') {
     const root=document.getElementById(`${id}-gallery`);

@@ -508,11 +508,10 @@
       let entries=[];
       if(layout==='masonry' && custom){
         entries=groups.flatMap((group,column)=>group.map(src=>({src,column})));
-      }else if(legacy.length){
-        entries=legacy.map(src=>({src,column:null}));
       }else{
-        const max=Math.max(0,...groups.map(group=>group.length));
-        for(let i=0;i<max;i++) for(const group of groups) if(group[i])entries.push({src:group[i],column:null});
+        // Rows always uses the main gallery list, not the custom collage columns.
+        // Masonry falls back to that list until custom columns have been filled.
+        entries=legacy.map(src=>({src,column:null}));
       }
       const fragment=document.createDocumentFragment();
       entries.forEach(({src,column},i)=>{
