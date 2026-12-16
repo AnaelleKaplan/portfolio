@@ -255,7 +255,16 @@
         col.className='cms-gallery-column';
         return col;
       });
-      photos.forEach((photo,index)=>cols[index%count].append(photo));
+      // Each image may declare its own CMS column: 0=left, 1=center, 2=right.
+      // Keep those assignments on desktop. Smaller screens collapse gracefully.
+      // Unlike CSS balancing, image downloads never change column assignment.
+      photos.forEach((photo,index)=>{
+        const chosen=Number(photo.dataset.cmsColumn);
+        const col=count===3 && photo.hasAttribute('data-cms-column') &&
+                  Number.isInteger(chosen) && chosen>=0 && chosen<=2
+          ? chosen : index%count;
+        cols[col].append(photo);
+      });
       container.classList.add('cms-ordered-columns');
       container.replaceChildren(...cols);
     }
@@ -371,14 +380,31 @@
       return item;
     }));
   }
-  function drawGallery(id, images, label) {
-    if (!Array.isArray(images)) return;
+  /* V36: In loose-collage mode, optional CMS column lists take precedence.
+     The older single gallery array remains the source for Rows (and is the
+     fallback for collage until the editor chooses a photo in the new lists). */
+  function galleryEntries(images, columns, layout){
+    const legacy=Array.isArray(images)?images.map(media).filter(Boolean):[];
+    const groups=columns.map(list=>Array.isArray(list)?list.map(media).filter(Boolean):[]);
+    const hasColumns=groups.some(group=>group.length);
+    if(layout==='masonry' && hasColumns){
+      return groups.flatMap((group,column)=>group.map(src=>({src,column})));
+    }
+    if(legacy.length) return legacy.map(src=>({src,column:null}));
+    // If no legacy list exists, the separate columns also work in Rows mode.
+    const result=[];
+    const max=Math.max(0,...groups.map(g=>g.length));
+    for(let i=0;i<max;i++) for(const group of groups) if(group[i])result.push({src:group[i],column:null});
+    return result;
+  }
+  function drawGallery(id, images, label, columns=[[],[],[]], layout='masonry') {
     const root=document.getElementById(`${id}-gallery`);
     if (!root) return;
     const fragment=document.createDocumentFragment();
-    images.map(media).filter(Boolean).forEach((src,i)=>{
+    galleryEntries(images,columns,layout).forEach(({src,column},i)=>{
       const b=document.createElement('button');
       b.type='button'; b.className='image-tile'; b.dataset.cmsOrder=String(i);
+      if(column!==null) b.dataset.cmsColumn=String(column);
       b.style.setProperty('--tilt', (((i%5)-2)*.34)+'deg');
       b.setAttribute('aria-label',`View ${label.toLowerCase()} image ${i+1}`);
       const img=document.createElement('img');img.loading='lazy';img.decoding='async';img.alt=`${label} image ${i+1}`;
@@ -448,11 +474,15 @@
         setCmsImage(el.querySelector('img'),null);
       });
     }
-    drawGallery('stills',site.stills,'Stills');
-    drawGallery('worlds',site.worlds,'Worldbuilding');
-    // Defaults protect existing content/sites until these fields are saved in Pages CMS.
-    selectStillsLayout(site.stills_layout === 'rows' ? 'rows' : 'masonry');
-    selectWorldsLayout(site.worlds_layout === 'masonry' ? 'masonry' : 'rows');
+    // The default remains the previous CMS behavior until custom columns are filled.
+    const stillsLayout=site.stills_layout === 'rows' ? 'rows' : 'masonry';
+    const worldsLayout=site.worlds_layout === 'masonry' ? 'masonry' : 'rows';
+    drawGallery('stills',site.stills,'Stills',
+      [site.stills_left,site.stills_center,site.stills_right],stillsLayout);
+    drawGallery('worlds',site.worlds,'Worldbuilding',
+      [site.worlds_left,site.worlds_center,site.worlds_right],worldsLayout);
+    selectStillsLayout(stillsLayout);
+    selectWorldsLayout(worldsLayout);
     // Browser title comes from <title> in index.html; don't overwrite it here.
     document.documentElement.classList.add('cms-site-ready');
   }

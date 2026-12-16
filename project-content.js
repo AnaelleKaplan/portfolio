@@ -271,7 +271,16 @@
         col.className='cms-gallery-column';
         return col;
       });
-      photos.forEach((photo,index)=>cols[index%count].append(photo));
+      // Each image may declare its own CMS column: 0=left, 1=center, 2=right.
+      // Keep those assignments on desktop. Smaller screens collapse gracefully.
+      // Unlike CSS balancing, image downloads never change column assignment.
+      photos.forEach((photo,index)=>{
+        const chosen=Number(photo.dataset.cmsColumn);
+        const col=count===3 && photo.hasAttribute('data-cms-column') &&
+                  Number.isInteger(chosen) && chosen>=0 && chosen<=2
+          ? chosen : index%count;
+        cols[col].append(photo);
+      });
       container.classList.add('cms-ordered-columns');
       container.replaceChildren(...cols);
     }
@@ -490,10 +499,25 @@
       caption.classList.add('cms-media-ready');
     }
     const gallery=document.querySelector('.gallery');
-    if(gallery && Array.isArray(project.gallery)){
+    if(gallery){
+      const layout=project.gallery_layout === 'masonry' ? 'masonry' : 'rows';
+      const legacy=Array.isArray(project.gallery)?project.gallery.map(media).filter(Boolean):[];
+      const groups=[project.gallery_left,project.gallery_center,project.gallery_right]
+        .map(list=>Array.isArray(list)?list.map(media).filter(Boolean):[]);
+      const custom=groups.some(group=>group.length);
+      let entries=[];
+      if(layout==='masonry' && custom){
+        entries=groups.flatMap((group,column)=>group.map(src=>({src,column})));
+      }else if(legacy.length){
+        entries=legacy.map(src=>({src,column:null}));
+      }else{
+        const max=Math.max(0,...groups.map(group=>group.length));
+        for(let i=0;i<max;i++) for(const group of groups) if(group[i])entries.push({src:group[i],column:null});
+      }
       const fragment=document.createDocumentFragment();
-      project.gallery.map(media).filter(Boolean).forEach((src,i)=>{
+      entries.forEach(({src,column},i)=>{
         const b=document.createElement('button');b.type='button';b.dataset.lightbox='';b.dataset.cmsOrder=String(i);
+        if(column!==null)b.dataset.cmsColumn=String(column);
         b.setAttribute('aria-label',`Expand image ${i+1}`);
         const img=document.createElement('img');img.alt=`${project.title} image ${i+1}`;
         img.loading='lazy';img.decoding='async';b.append(img);fragment.append(b);
@@ -507,8 +531,7 @@
         });
       });
       gallery.replaceChildren(fragment);
-      // Every project may independently choose its layout in Pages CMS.
-      selectProjectLayout(project.gallery_layout === 'masonry' ? 'masonry' : 'rows');
+      selectProjectLayout(layout);
     }
     document.querySelector('.heading')?.classList.add('cms-project-ready');
     document.querySelector('.info-row')?.classList.add('cms-project-ready');
