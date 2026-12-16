@@ -27,38 +27,27 @@
     document.head.appendChild(style);
   }
 
-  /* V34: load all CMS photos continuously, nearest to the viewport first.
-     Fixed gallery slots prevent reshuffling as individual photos finish loading.
-     The aspect ratios learned from real photos are remembered for later visits. */
+  /* V35: Keep V33 image presentation; download visible images first, then continue.
+     A matching *SMALL.ext file is optional; missing previews never block the full photo. */
   function createImageLoader(){
     const style=document.createElement('style');
-    style.dataset.imageLoader='v34';
+    style.dataset.imageLoader='v33';
     style.textContent=`
-      img.cms-photo-v34 {opacity:0 !important;transition:opacity .24s ease !important;}
-      img.cms-photo-v34[data-cms-image-ready="true"] {opacity:1 !important;filter:none !important;}
+      img.cms-photo-v33 {opacity:0 !important; transition:opacity .25s ease !important;}
+      img.cms-photo-v33[data-cms-image-ready="true"] {opacity:1 !important; filter:none !important;}
       .memory-photo {background-color:#e9dfcf;}
       .memory-photo:nth-child(3n) {background-color:#d6c4aa;}
       .memory-photo:nth-child(4n) {background-color:#f2e9dc;}
       .cms-photo-slot {background-color:#373032;}
-      .nav-polaroid {position:relative;overflow:hidden;}
+      .masonry:not(.justified-gallery) .image-tile.cms-photo-slot,
+      .gallery:not(.justified-gallery) button.cms-photo-slot {aspect-ratio:4 / 3; min-height:115px;}
+      .masonry.justified-gallery .image-tile.cms-photo-slot,
+      .gallery.justified-gallery button.cms-photo-slot {aspect-ratio:auto; min-height:0;}
+      .nav-polaroid {position:relative; overflow:hidden;}
       .gallery button,.film-frame {position:relative;}
-      /* Stable tile dimensions: never change when the real image finishes. */
-      .masonry:not(.justified-gallery) .image-tile.cms-stable-tile,
-      .gallery:not(.justified-gallery) button.cms-stable-tile {
-        position:relative;aspect-ratio:var(--cms-photo-ratio,4 / 3) !important;
-        height:auto !important;min-height:0 !important;overflow:hidden;
-      }
-      .masonry.justified-gallery .image-tile.cms-stable-tile,
-      .gallery.justified-gallery button.cms-stable-tile {position:relative;aspect-ratio:auto !important;overflow:hidden;}
-      .masonry .image-tile.cms-stable-tile > img.cms-photo-v34,
-      .gallery button.cms-stable-tile > img.cms-photo-v34 {
-        display:block;position:absolute !important;inset:0 !important;
-        width:100% !important;height:100% !important;object-fit:contain !important;
-        max-width:none !important;max-height:none !important;
-      }
-      img.cms-preview-overlay {display:block;position:absolute;top:0;left:0;width:100% !important;
-        height:100% !important;object-fit:cover !important;filter:blur(6px) !important;
-        opacity:0;z-index:1;pointer-events:none;transition:opacity .2s ease;}
+      img.cms-preview-overlay {display:block; position:absolute; top:0; left:0; width:100% !important;
+        height:100% !important; object-fit:cover !important; filter:blur(6px) !important;
+        opacity:0; z-index:1; pointer-events:none; transition:opacity .2s ease;}
       img.cms-preview-overlay[data-cms-preview-ready="true"] {opacity:1;}
       .memory-photo > img.cms-preview-overlay {top:9px;left:9px;width:calc(100% - 18px) !important;
         height:calc(100% - 32px) !important;}
@@ -68,62 +57,40 @@
         height:calc(100% - 20px) !important;}
       .sketch-photo > img.cms-preview-overlay {top:8px;left:8px;width:calc(100% - 16px) !important;
         height:calc(100% - 16px) !important;}
-      @media(max-width:520px){.memory-photo > img.cms-preview-overlay {top:6px;left:6px;
-        width:calc(100% - 12px) !important;height:calc(100% - 26px) !important;}}
-      @media(prefers-reduced-motion:reduce){img.cms-photo-v34,img.cms-preview-overlay{transition:none !important;}}
+      @media(max-width:520px){
+        .memory-photo > img.cms-preview-overlay {top:6px;left:6px;width:calc(100% - 12px) !important;
+          height:calc(100% - 26px) !important;}
+      }
+      @media (prefers-reduced-motion:reduce) {img.cms-photo-v33{transition:none !important;}
+        img.cms-preview-overlay{transition:none !important;}}
     `;
     document.head.appendChild(style);
 
-    const tasks=new Map();
+    const waiting=new Map();
     let running=0;
+    const maxParallel=3;
     let scheduled=false;
-    let nextIndex=0;
-    const maxParallel=4;
-    const cachedRatios=Object.create(null);
-    const storageKey='anaelle-portfolio-image-ratios-v34';
-    try {
-      const read=JSON.parse(localStorage.getItem(storageKey)||'{}');
-      if(read && typeof read==='object') Object.assign(cachedRatios,read);
-    } catch(_) {/* Storage is optional: the website works in private mode too. */}
-    let saveTimer=0;
-    function recordRatio(url,width,height){
-      const ratio=width/height;
-      if(!Number.isFinite(ratio) || ratio<.3 || ratio>5) return;
-      cachedRatios[url]=Number(ratio.toFixed(5));
-      // Save after a batch, rather than writing to storage for every image.
-      clearTimeout(saveTimer);
-      saveTimer=setTimeout(()=>{
-        try{
-          const keys=Object.keys(cachedRatios).slice(-350);
-          const compact=Object.fromEntries(keys.map(key=>[key,cachedRatios[key]]));
-          localStorage.setItem(storageKey,JSON.stringify(compact));
-        }catch(_){}
-      },350);
-    }
-    const starterShapes=[1.45,.90,1.3,1.7,1.07,.82,1.5,1.18,1.8,.95,1.35,1.1];
-    function photoRatio(url,index){
-      const cached=Number(cachedRatios[url]);
-      return Number.isFinite(cached)&&cached>=.3&&cached<=5
-        ? cached : starterShapes[index%starterShapes.length];
-    }
+    window.addEventListener('scroll',queueDrain,{passive:true});
+    window.addEventListener('resize',queueDrain,{passive:true});
+    window.addEventListener('hashchange',queueDrain);
+
     function previewUrl(url){
-      try {
+      try{
         const u=new URL(url,document.baseURI);
-        if(!/^https?:$/.test(u.protocol)||u.origin!==new URL(document.baseURI).origin)return '';
+        if(!/^https?:$/.test(u.protocol) || u.origin!==new URL(document.baseURI).origin) return '';
         const path=u.pathname;
-        const slash=path.lastIndexOf('/');
-        const name=decodeURIComponent(path.slice(slash+1));
-        const m=name.match(/^(.*)(\.(?:jpe?g|png|webp|avif))$/i);
-        if(!m||/SMALL$/i.test(m[1]))return '';
-        u.pathname=path.slice(0,slash+1)+encodeURIComponent(m[1]+'SMALL'+m[2]);
+        const last=path.lastIndexOf('/');
+        let name=decodeURIComponent(path.slice(last+1));
+        const match=name.match(/^(.*)(\.(?:jpe?g|png|webp|avif))$/i);
+        if(!match || /SMALL$/i.test(match[1])) return '';
+        u.pathname=path.slice(0,last+1)+encodeURIComponent(match[1]+'SMALL'+match[2]);
+        // Reuse the user's media folder. Example: my-photo.webp -> my-photoSMALL.webp
         return u.href;
       }catch(_){return '';}
     }
     function distance(t){
-      if(!t.target.isConnected||t.target.closest('[hidden]'))return Infinity;
       const r=t.target.getBoundingClientRect();
       const h=window.innerHeight||800;
-      // 0 = visible now; otherwise pixels from the nearest viewport edge.
       return r.bottom<0 ? -r.bottom : r.top>h ? r.top-h : 0;
     }
     function queueDrain(){
@@ -133,109 +100,97 @@
     }
     function drain(){
       if(running>=maxParallel)return;
-      // Important: NO IntersectionObserver gate here. Every image is queued,
-      // including photos below the fold, and the queue drains to completion.
-      const pending=[...tasks.values()].filter(t=>t.status==='pending'&&t.img.isConnected&&Number.isFinite(distance(t)));
-      pending.sort((a,b)=>{
+      // Every attached CMS photo is eligible. Visible first, then nearer first.
+      // Continue in the background even when the visitor never scrolls.
+      const list=[...waiting.values()].filter(t=>
+        t.status==='pending'&&t.img.isConnected&&!t.target.closest('[hidden]'));
+      list.sort((a,b)=>{
         const d=distance(a)-distance(b);
-        return Math.abs(d)>1 ? d : (a.rank-b.rank)||(a.index-b.index);
+        return Math.abs(d)>1?d:(a.rank-b.rank)||(a.index-b.index);
       });
-      for(const t of pending){
-        if(running>=maxParallel)break;
-        begin(t);
-      }
+      for(const t of list){if(running>=maxParallel)break;begin(t);}
     }
-    window.addEventListener('scroll',queueDrain,{passive:true});
-    window.addEventListener('resize',queueDrain,{passive:true});
-    window.addEventListener('hashchange',queueDrain);
-    window.addEventListener('load',queueDrain);
-
     function begin(t){
-      if(t.status!=='pending')return;
-      t.status='loading';running++;
+      t.status='loading';
+      running++;
+      
       const img=t.img;
       const fullUrl=t.source;
-      const offscreen=distance(t)>0;
       const smallUrl=previewUrl(fullUrl);
-      // Preview only for the nearby region. Offscreen originals still download
-      // in order, without a second SMALL request competing for bandwidth.
-      if(smallUrl&&distance(t)<(window.innerHeight||800)*1.5){
+      const offscreen=distance(t)>0;
+      // Load the full image ONCE, directly in its visible element.
+      // The optional SMALL overlay is separate; it cannot delay the real image.
+      if(smallUrl){
         const tiny=document.createElement('img');
-        tiny.className='cms-preview-overlay';tiny.alt='';
-        tiny.setAttribute('aria-hidden','true');tiny.decoding='async';tiny.fetchPriority='low';
+        tiny.className='cms-preview-overlay';
+        tiny.alt='';
+        tiny.setAttribute('aria-hidden','true');
+        tiny.decoding='async';
+        tiny.fetchPriority='low';
         tiny.onload=()=>{
-          if(t.cancelled||t.fullReady){tiny.remove();return;}
-          if(tiny.naturalWidth>0){
-            recordRatio(fullUrl,tiny.naturalWidth,tiny.naturalHeight);
-            tiny.dataset.cmsPreviewReady='true';
-          }
+          if(t.cancelled || t.fullReady){tiny.remove();return;}
+          if(tiny.naturalWidth>0) tiny.dataset.cmsPreviewReady='true';
         };
         tiny.onerror=()=>tiny.remove();
-        img.after(tiny);t.tiny=tiny;
+        img.after(tiny);
+        t.tiny=tiny;
         tiny.src=smallUrl;
       }
       img.onload=()=>{
-        if(t.cancelled||t.status==='done')return;
+        if(t.cancelled){finish(t);return;}
         if(img.naturalWidth>0){
-          recordRatio(fullUrl,img.naturalWidth,img.naturalHeight);
           t.fullReady=true;
           img.dataset.cmsImageReady='true';
-          if(t.tiny){
-            t.tiny.style.opacity='0';
-            const overlay=t.tiny;
-            setTimeout(()=>overlay.remove(),250);
-            t.tiny=null;
-          }
+          t.tiny?.remove();
           t.target.classList.remove('cms-photo-slot');
           t.onReady?.();
         }
         finish(t);
       };
       img.onerror=()=>{
-        if(t.cancelled||t.status==='done')return;
-        img.onload=null;img.onerror=null;
-        img.removeAttribute('src'); // The reserved slot stays in place.
+        // Broken full photo: leave a flat frame or matching SMALL thumbnail.
+        img.removeAttribute('src');
         finish(t);
       };
       img.loading='eager';
       img.fetchPriority=offscreen?'low':'high';
-      img.src=fullUrl;  // Original fetched once; no preload duplicate.
-      if(img.complete&&img.naturalWidth>0)img.onload();
+      img.src=fullUrl;
+      if(img.complete && img.naturalWidth>0)img.onload();
     }
     function finish(t){
       if(t.status==='done')return;
-      t.status='done';running=Math.max(0,running-1);
-      queueDrain(); // Continue through ALL remaining photos in distance order.
+      t.status='done';
+      running=Math.max(0,running-1);
+      queueDrain();
     }
     function remove(img){
-      const t=tasks.get(img);
-      if(t){t.cancelled=true;t.tiny?.remove();tasks.delete(img);if(t.status==='loading')finish(t);}
-      img.onload=null;img.onerror=null;
-      img.removeAttribute('src');img.removeAttribute('srcset');
+      const t=waiting.get(img);
+      if(t){t.cancelled=true;t.tiny?.remove();waiting.delete(img);if(t.status==='loading')finish(t);}
+      img.onload=null;
+      img.onerror=null;
+      img.removeAttribute('src');
+      img.removeAttribute('srcset');
+      img.removeAttribute('data-cms-preview-ready');
       img.removeAttribute('data-cms-image-ready');
     }
+    let nextIndex=0;
     function set(img,source,options={}){
       if(!img)return;
       remove(img);
-      img.classList.add('cms-photo-v34');
+      img.classList.add('cms-photo-v33');
       if(!source)return;
-      const target=options.target||img.closest('.memory-photo,.nav-polaroid,.portrait,.sketch-photo,.image-tile,.film-frame,.gallery button')||img;
-      const url=new URL(source,document.baseURI).href;
-      if(target.matches('.image-tile,button[data-lightbox]')){
-        // Freeze this element's size BEFORE any image loads. The actual aspect
-        // ratio is recorded for the next visit, not applied mid-scroll.
-        const ratio=photoRatio(url,options.shapeIndex||0);
-        target.dataset.cmsRatio=String(ratio);
-        target.style.setProperty('--cms-photo-ratio',String(ratio));
-        target.classList.add('cms-stable-tile','cms-photo-slot');
-      }
-      const t={img,source:url,target,onReady:options.onReady,
-        rank:options.priority==='high'?0:options.priority==='low'?2:1,
-        index:nextIndex++,status:'pending',cancelled:false,fullReady:false,tiny:null};
-      img.dataset.cmsFullSrc=url;
+      const target=options.target || img.closest('.memory-photo,.nav-polaroid,.portrait,.sketch-photo,.image-tile,.film-frame,.gallery button') || img;
+      const task={img,source:new URL(source,document.baseURI).href,target,onReady:options.onReady,
+                  rank:options.priority==='low'?2:options.priority==='high'?0:1,
+                  index:nextIndex++, status:'pending',near:false,cancelled:false,fullReady:false};
+      img.dataset.cmsFullSrc=task.source;
       img.decoding='async';
-      img.removeAttribute('loading');img.removeAttribute('fetchpriority');
-      tasks.set(img,t);
+      // The browser must not prefetch offscreen full-resolution images on its own.
+      img.removeAttribute('loading');
+      img.removeAttribute('fetchpriority');
+      if(target.matches('.image-tile,.gallery button')) target.classList.add('cms-photo-slot');
+      waiting.set(img,task);
+      // Start scheduling after this synchronous DOM update; do not wait for scrolling.
       queueDrain();
     }
     return {set,remove};
@@ -245,63 +200,133 @@
   // Preserve the physical white Polaroid frames before site.json arrives.
   document.querySelectorAll('.memory-photo').forEach(frame=>{frame.hidden=false;});
 
-  /* V24: independent gallery layout choices from Pages CMS. */
+
+  /* V35: The CMS sequence, not CSS column balancing, chooses collage positions.
+     Each column is independent; loading a photo cannot move it to another column. */
+  const orderedStyle=document.createElement('style');
+  orderedStyle.dataset.cmsOrderedGallery='v35';
+  orderedStyle.textContent=`
+    .masonry.cms-ordered-columns:not(.justified-gallery),
+    .gallery.cms-ordered-columns:not(.justified-gallery) {
+      display:flex !important;
+      column-count:auto !important;
+      columns:auto !important;
+      align-items:flex-start;
+      gap:17px;
+    }
+    .masonry.cms-ordered-columns:not(.justified-gallery) > .cms-gallery-column,
+    .gallery.cms-ordered-columns:not(.justified-gallery) > .cms-gallery-column {
+      min-width:0;flex:1 1 0;
+      display:flex;flex-direction:column;
+      gap:17px;
+    }
+    .masonry.cms-ordered-columns .cms-gallery-column > .image-tile,
+    .gallery.cms-ordered-columns .cms-gallery-column > button {
+      width:100% !important;
+      margin:0 !important;
+      break-inside:auto !important;
+    }
+    @media(max-width:920px){
+      .masonry.cms-ordered-columns:not(.justified-gallery),
+      .gallery.cms-ordered-columns:not(.justified-gallery){gap:12px;}
+      .masonry.cms-ordered-columns > .cms-gallery-column,
+      .gallery.cms-ordered-columns > .cms-gallery-column{gap:12px;}
+    }
+  `;
+  document.head.appendChild(orderedStyle);
+
+  /* V35: stable gallery order. Rows follow CMS order directly; loose collage
+     assigns each image a fixed column in that order (1,2,3 left-to-right).
+     No regrouping when a photo finishes downloading. */
   function galleryLayoutController(container, selector) {
-    if (!container) return () => {};
-    let mode = 'masonry';
-    let pending = false;
-    let widthLast = -1;
-    const items = () => [...container.children].filter(el => el.matches(selector));
-    const clearSizing = () => items().forEach(item => {
-      item.style.removeProperty('width');
-      item.style.removeProperty('height');
+    if(!container) return () => {};
+    let mode='masonry';
+    let columnCount=0;
+    let pending=false;
+    let widthLast=-1;
+
+    const allItems=()=>{
+      const els=[...container.querySelectorAll(selector)];
+      // CMS index is assigned *before* image downloads start.
+      els.forEach((el,i)=>{if(!el.hasAttribute('data-cms-order'))el.dataset.cmsOrder=String(i);});
+      return els.sort((a,b)=>Number(a.dataset.cmsOrder)-Number(b.dataset.cmsOrder));
+    };
+    const clearSizing=()=>allItems().forEach(el=>{
+      el.style.removeProperty('width');el.style.removeProperty('height');
     });
-    function layout() {
-      pending = false;
-      if (mode !== 'rows') return;
-      const children = items();
-      if (!children.length) return;
-      const css = getComputedStyle(container);
-      const available = container.clientWidth - (parseFloat(css.paddingLeft) || 0) - (parseFloat(css.paddingRight) || 0);
-      if (available < 1) return;
-      const gap = parseFloat(css.columnGap) || 16;
-      const columns = window.matchMedia('(max-width: 620px)').matches ? 1 :
-                      window.matchMedia('(max-width: 920px)').matches ? 2 : 3;
-      for (let start = 0; start < children.length; start += columns) {
-        const row = children.slice(start, start + columns);
-        const ratios = row.map(item => {
-          const ratio = Number(item.dataset.cmsRatio);
-          return Number.isFinite(ratio) && ratio > 0 ? ratio : 4 / 3;
+    const columnsForViewport=()=>{
+      const project=container.classList.contains('gallery');
+      return window.innerWidth <= (project?620:520) ? 1 :
+             window.innerWidth <= (project?920:980) ? 2 : 3;
+    };
+    function rebuildMasonry(force=false){
+      if(mode!=='masonry')return;
+      const count=columnsForViewport();
+      // Never run on an image load; only on CMS change / breakpoint changes.
+      if(!force&&count===columnCount)return;
+      columnCount=count;
+      const photos=allItems();
+      const cols=Array.from({length:count},()=>{
+        const col=document.createElement('div');
+        col.className='cms-gallery-column';
+        return col;
+      });
+      photos.forEach((photo,index)=>cols[index%count].append(photo));
+      container.classList.add('cms-ordered-columns');
+      container.replaceChildren(...cols);
+    }
+    function layoutRows(){
+      pending=false;
+      if(mode!=='rows')return;
+      const children=allItems();
+      if(!children.length)return;
+      const css=getComputedStyle(container);
+      const available=container.clientWidth-(parseFloat(css.paddingLeft)||0)-(parseFloat(css.paddingRight)||0);
+      if(available<1)return;
+      const gap=parseFloat(css.columnGap)||16;
+      const columns=window.matchMedia('(max-width: 620px)').matches?1:
+                    window.matchMedia('(max-width: 920px)').matches?2:3;
+      for(let start=0;start<children.length;start+=columns){
+        const row=children.slice(start,start+columns);
+        const ratios=row.map(el=>{
+          const img=el.querySelector('img.cms-photo-v33')||el.querySelector('img:not(.cms-preview-overlay)');
+          return img?.naturalWidth>0&&img?.naturalHeight>0
+            ?img.naturalWidth/img.naturalHeight:4/3;
         });
-        const total = ratios.reduce((sum, ratio) => sum + ratio, 0);
-        const usable = Math.max(1, available - gap * (row.length - 1) - 2);
-        // Don't let an incomplete last row become enormous.
-        const limit = row.length === columns ? Infinity : (columns === 3 ? 540 : 640);
-        const h = Math.min(usable / total, limit);
-        row.forEach((item, n) => {
-          item.style.width = (h * ratios[n]).toFixed(1) + 'px';
-          item.style.height = h.toFixed(1) + 'px';
-        });
+        const total=ratios.reduce((s,x)=>s+x,0);
+        const usable=Math.max(1,available-gap*(row.length-1)-2);
+        const limit=row.length===columns?Infinity:(columns===3?540:640);
+        const h=Math.min(usable/total,limit);
+        row.forEach((el,n)=>{el.style.width=(h*ratios[n]).toFixed(1)+'px';el.style.height=h.toFixed(1)+'px';});
       }
     }
-    function schedule() {
-      if (pending || mode !== 'rows') return;
-      pending = true;
-      requestAnimationFrame(layout);
+    function scheduleRows(){
+      if(mode!=='rows'||pending)return;
+      pending=true;requestAnimationFrame(layoutRows);
     }
-    // Do not relayout when a photo loads: its tile geometry is already frozen.
-    new MutationObserver(schedule).observe(container, {childList: true});
-    new ResizeObserver(() => {
-      const w = container.clientWidth;
-      if (w !== widthLast) { widthLast = w; schedule(); }
+    // Only the ordered row option recalculates its natural image ratios on load.
+    container.addEventListener('load',e=>{if(e.target.tagName==='IMG')scheduleRows();},true);
+    new ResizeObserver(()=>{
+      const w=container.clientWidth;
+      if(w!==widthLast){widthLast=w;scheduleRows();}
     }).observe(container);
-    window.addEventListener('resize', schedule, {passive: true});
-    return next => {
-      const selected = next === 'rows' ? 'rows' : 'masonry';
-      mode = selected;
-      container.classList.toggle('justified-gallery', selected === 'rows');
-      clearSizing();
-      if (selected === 'rows') schedule();
+    window.addEventListener('resize',()=>{
+      if(mode==='masonry')rebuildMasonry();else scheduleRows();
+    },{passive:true});
+
+    return next=>{
+      mode=next==='rows'?'rows':'masonry';
+      columnCount=0;clearSizing();
+      const photos=allItems();
+      if(mode==='rows'){
+        container.classList.remove('cms-ordered-columns');
+        container.classList.add('justified-gallery');
+        container.replaceChildren(...photos);
+        scheduleRows();
+      }else{
+        container.classList.remove('justified-gallery');
+        rebuildMasonry(true);
+      }
     };
   }
   const selectProjectLayout = galleryLayoutController(document.querySelector('.gallery'), 'button');
@@ -468,11 +493,11 @@
     if(gallery && Array.isArray(project.gallery)){
       const fragment=document.createDocumentFragment();
       project.gallery.map(media).filter(Boolean).forEach((src,i)=>{
-        const b=document.createElement('button');b.type='button';b.dataset.lightbox='';
+        const b=document.createElement('button');b.type='button';b.dataset.lightbox='';b.dataset.cmsOrder=String(i);
         b.setAttribute('aria-label',`Expand image ${i+1}`);
         const img=document.createElement('img');img.alt=`${project.title} image ${i+1}`;
         img.loading='lazy';img.decoding='async';b.append(img);fragment.append(b);
-        imageLoader.set(img,src,{target:b,shapeIndex:i});
+        imageLoader.set(img,src,{target:b});
         b.addEventListener('click',()=>{
           // project.js opens the lightbox; use original quality even if SMALL is still showing.
           requestAnimationFrame(()=>{
