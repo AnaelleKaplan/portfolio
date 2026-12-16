@@ -11,27 +11,38 @@
   }
 
 
-  /* V33: Load only actual CMS images, near the viewport first.
-     A matching *SMALL.ext file is optional; missing previews never block the full photo. */
+  /* V34: load all CMS photos continuously, nearest to the viewport first.
+     Fixed gallery slots prevent reshuffling as individual photos finish loading.
+     The aspect ratios learned from real photos are remembered for later visits. */
   function createImageLoader(){
     const style=document.createElement('style');
-    style.dataset.imageLoader='v33';
+    style.dataset.imageLoader='v34';
     style.textContent=`
-      img.cms-photo-v33 {opacity:0 !important; transition:opacity .25s ease !important;}
-      img.cms-photo-v33[data-cms-image-ready="true"] {opacity:1 !important; filter:none !important;}
+      img.cms-photo-v34 {opacity:0 !important;transition:opacity .24s ease !important;}
+      img.cms-photo-v34[data-cms-image-ready="true"] {opacity:1 !important;filter:none !important;}
       .memory-photo {background-color:#e9dfcf;}
       .memory-photo:nth-child(3n) {background-color:#d6c4aa;}
       .memory-photo:nth-child(4n) {background-color:#f2e9dc;}
       .cms-photo-slot {background-color:#373032;}
-      .masonry:not(.justified-gallery) .image-tile.cms-photo-slot,
-      .gallery:not(.justified-gallery) button.cms-photo-slot {aspect-ratio:4 / 3; min-height:115px;}
-      .masonry.justified-gallery .image-tile.cms-photo-slot,
-      .gallery.justified-gallery button.cms-photo-slot {aspect-ratio:auto; min-height:0;}
-      .nav-polaroid {position:relative; overflow:hidden;}
+      .nav-polaroid {position:relative;overflow:hidden;}
       .gallery button,.film-frame {position:relative;}
-      img.cms-preview-overlay {display:block; position:absolute; top:0; left:0; width:100% !important;
-        height:100% !important; object-fit:cover !important; filter:blur(6px) !important;
-        opacity:0; z-index:1; pointer-events:none; transition:opacity .2s ease;}
+      /* Stable tile dimensions: never change when the real image finishes. */
+      .masonry:not(.justified-gallery) .image-tile.cms-stable-tile,
+      .gallery:not(.justified-gallery) button.cms-stable-tile {
+        position:relative;aspect-ratio:var(--cms-photo-ratio,4 / 3) !important;
+        height:auto !important;min-height:0 !important;overflow:hidden;
+      }
+      .masonry.justified-gallery .image-tile.cms-stable-tile,
+      .gallery.justified-gallery button.cms-stable-tile {position:relative;aspect-ratio:auto !important;overflow:hidden;}
+      .masonry .image-tile.cms-stable-tile > img.cms-photo-v34,
+      .gallery button.cms-stable-tile > img.cms-photo-v34 {
+        display:block;position:absolute !important;inset:0 !important;
+        width:100% !important;height:100% !important;object-fit:contain !important;
+        max-width:none !important;max-height:none !important;
+      }
+      img.cms-preview-overlay {display:block;position:absolute;top:0;left:0;width:100% !important;
+        height:100% !important;object-fit:cover !important;filter:blur(6px) !important;
+        opacity:0;z-index:1;pointer-events:none;transition:opacity .2s ease;}
       img.cms-preview-overlay[data-cms-preview-ready="true"] {opacity:1;}
       .memory-photo > img.cms-preview-overlay {top:9px;left:9px;width:calc(100% - 18px) !important;
         height:calc(100% - 32px) !important;}
@@ -41,48 +52,62 @@
         height:calc(100% - 20px) !important;}
       .sketch-photo > img.cms-preview-overlay {top:8px;left:8px;width:calc(100% - 16px) !important;
         height:calc(100% - 16px) !important;}
-      @media(max-width:520px){
-        .memory-photo > img.cms-preview-overlay {top:6px;left:6px;width:calc(100% - 12px) !important;
-          height:calc(100% - 26px) !important;}
-      }
-      @media (prefers-reduced-motion:reduce) {img.cms-photo-v33{transition:none !important;}
-        img.cms-preview-overlay{transition:none !important;}}
+      @media(max-width:520px){.memory-photo > img.cms-preview-overlay {top:6px;left:6px;
+        width:calc(100% - 12px) !important;height:calc(100% - 26px) !important;}}
+      @media(prefers-reduced-motion:reduce){img.cms-photo-v34,img.cms-preview-overlay{transition:none !important;}}
     `;
     document.head.appendChild(style);
 
-    const waiting=new Map();
-    const byTarget=new WeakMap();
+    const tasks=new Map();
     let running=0;
-    const maxParallel=3;
     let scheduled=false;
-    const nearObserver=typeof IntersectionObserver==='function'
-      ? new IntersectionObserver(entries=>{
-          for(const entry of entries){
-            const t=byTarget.get(entry.target);
-            if(t && t.status==='pending') t.near=entry.isIntersecting;
-          }
-          queueDrain();
-        },{rootMargin:'300px 0px 500px 0px',threshold:0}) : null;
-    window.addEventListener('scroll',queueDrain,{passive:true});
-    window.addEventListener('hashchange',queueDrain);
-
+    let nextIndex=0;
+    const maxParallel=4;
+    const cachedRatios=Object.create(null);
+    const storageKey='anaelle-portfolio-image-ratios-v34';
+    try {
+      const read=JSON.parse(localStorage.getItem(storageKey)||'{}');
+      if(read && typeof read==='object') Object.assign(cachedRatios,read);
+    } catch(_) {/* Storage is optional: the website works in private mode too. */}
+    let saveTimer=0;
+    function recordRatio(url,width,height){
+      const ratio=width/height;
+      if(!Number.isFinite(ratio) || ratio<.3 || ratio>5) return;
+      cachedRatios[url]=Number(ratio.toFixed(5));
+      // Save after a batch, rather than writing to storage for every image.
+      clearTimeout(saveTimer);
+      saveTimer=setTimeout(()=>{
+        try{
+          const keys=Object.keys(cachedRatios).slice(-350);
+          const compact=Object.fromEntries(keys.map(key=>[key,cachedRatios[key]]));
+          localStorage.setItem(storageKey,JSON.stringify(compact));
+        }catch(_){}
+      },350);
+    }
+    const starterShapes=[1.45,.90,1.3,1.7,1.07,.82,1.5,1.18,1.8,.95,1.35,1.1];
+    function photoRatio(url,index){
+      const cached=Number(cachedRatios[url]);
+      return Number.isFinite(cached)&&cached>=.3&&cached<=5
+        ? cached : starterShapes[index%starterShapes.length];
+    }
     function previewUrl(url){
-      try{
+      try {
         const u=new URL(url,document.baseURI);
-        if(!/^https?:$/.test(u.protocol) || u.origin!==new URL(document.baseURI).origin) return '';
+        if(!/^https?:$/.test(u.protocol)||u.origin!==new URL(document.baseURI).origin)return '';
         const path=u.pathname;
-        const last=path.lastIndexOf('/');
-        let name=decodeURIComponent(path.slice(last+1));
-        const match=name.match(/^(.*)(\.(?:jpe?g|png|webp|avif))$/i);
-        if(!match || /SMALL$/i.test(match[1])) return '';
-        u.pathname=path.slice(0,last+1)+encodeURIComponent(match[1]+'SMALL'+match[2]);
-        // Reuse the user's media folder. Example: my-photo.webp -> my-photoSMALL.webp
+        const slash=path.lastIndexOf('/');
+        const name=decodeURIComponent(path.slice(slash+1));
+        const m=name.match(/^(.*)(\.(?:jpe?g|png|webp|avif))$/i);
+        if(!m||/SMALL$/i.test(m[1]))return '';
+        u.pathname=path.slice(0,slash+1)+encodeURIComponent(m[1]+'SMALL'+m[2]);
         return u.href;
       }catch(_){return '';}
     }
     function distance(t){
+      if(!t.target.isConnected||t.target.closest('[hidden]'))return Infinity;
       const r=t.target.getBoundingClientRect();
       const h=window.innerHeight||800;
+      // 0 = visible now; otherwise pixels from the nearest viewport edge.
       return r.bottom<0 ? -r.bottom : r.top>h ? r.top-h : 0;
     }
     function queueDrain(){
@@ -91,123 +116,111 @@
       requestAnimationFrame(()=>{scheduled=false;drain();});
     }
     function drain(){
-      const visiblePending=[...waiting.values()].filter(t=>
-        t.status==='pending' && t.near && distance(t)===0);
-      if(running>=maxParallel && visiblePending.length){
-        // A visitor may jump directly to a lower section. Suspend a still-loading
-        // photo far away so the newly visible section gets a download slot.
-        const distant=[...waiting.values()]
-          .filter(t=>t.status==='loading' && distance(t)>window.innerHeight)
-          .sort((a,b)=>distance(b)-distance(a));
-        if(distant.length){
-          const t=distant[0];
-          t.img.onload=null;
-          t.img.onerror=null;
-          t.img.removeAttribute('src'); // abort its offscreen request
-          t.tiny?.remove();
-          t.tiny=null;
-          t.status='pending';
-          t.near=false;
-          running=Math.max(0,running-1);
-          nearObserver?.observe(t.target);
-        }
-      }
       if(running>=maxParallel)return;
-      const list=[...waiting.values()].filter(t=>t.status==='pending' && t.near);
-      list.sort((a,b)=>{
-        const delta=distance(a)-distance(b);
-        return Math.abs(delta)>1?delta:(a.rank-b.rank) || (a.index-b.index);
+      // Important: NO IntersectionObserver gate here. Every image is queued,
+      // including photos below the fold, and the queue drains to completion.
+      const pending=[...tasks.values()].filter(t=>t.status==='pending'&&t.img.isConnected&&Number.isFinite(distance(t)));
+      pending.sort((a,b)=>{
+        const d=distance(a)-distance(b);
+        return Math.abs(d)>1 ? d : (a.rank-b.rank)||(a.index-b.index);
       });
-      for(const t of list){
+      for(const t of pending){
         if(running>=maxParallel)break;
         begin(t);
       }
     }
+    window.addEventListener('scroll',queueDrain,{passive:true});
+    window.addEventListener('resize',queueDrain,{passive:true});
+    window.addEventListener('hashchange',queueDrain);
+    window.addEventListener('load',queueDrain);
+
     function begin(t){
-      t.status='loading';
-      running++;
-      if(nearObserver)nearObserver.unobserve(t.target);
+      if(t.status!=='pending')return;
+      t.status='loading';running++;
       const img=t.img;
       const fullUrl=t.source;
-      const smallUrl=previewUrl(fullUrl);
       const offscreen=distance(t)>0;
-      // Load the full image ONCE, directly in its visible element.
-      // The optional SMALL overlay is separate; it cannot delay the real image.
-      if(smallUrl){
+      const smallUrl=previewUrl(fullUrl);
+      // Preview only for the nearby region. Offscreen originals still download
+      // in order, without a second SMALL request competing for bandwidth.
+      if(smallUrl&&distance(t)<(window.innerHeight||800)*1.5){
         const tiny=document.createElement('img');
-        tiny.className='cms-preview-overlay';
-        tiny.alt='';
-        tiny.setAttribute('aria-hidden','true');
-        tiny.decoding='async';
-        tiny.fetchPriority='low';
+        tiny.className='cms-preview-overlay';tiny.alt='';
+        tiny.setAttribute('aria-hidden','true');tiny.decoding='async';tiny.fetchPriority='low';
         tiny.onload=()=>{
-          if(t.cancelled || t.fullReady){tiny.remove();return;}
-          if(tiny.naturalWidth>0) tiny.dataset.cmsPreviewReady='true';
+          if(t.cancelled||t.fullReady){tiny.remove();return;}
+          if(tiny.naturalWidth>0){
+            recordRatio(fullUrl,tiny.naturalWidth,tiny.naturalHeight);
+            tiny.dataset.cmsPreviewReady='true';
+          }
         };
         tiny.onerror=()=>tiny.remove();
-        img.after(tiny);
-        t.tiny=tiny;
+        img.after(tiny);t.tiny=tiny;
         tiny.src=smallUrl;
       }
       img.onload=()=>{
-        if(t.cancelled){finish(t);return;}
+        if(t.cancelled||t.status==='done')return;
         if(img.naturalWidth>0){
+          recordRatio(fullUrl,img.naturalWidth,img.naturalHeight);
           t.fullReady=true;
           img.dataset.cmsImageReady='true';
-          t.tiny?.remove();
+          if(t.tiny){
+            t.tiny.style.opacity='0';
+            const overlay=t.tiny;
+            setTimeout(()=>overlay.remove(),250);
+            t.tiny=null;
+          }
           t.target.classList.remove('cms-photo-slot');
           t.onReady?.();
         }
         finish(t);
       };
       img.onerror=()=>{
-        // Broken full photo: leave a flat frame or matching SMALL thumbnail.
-        img.removeAttribute('src');
+        if(t.cancelled||t.status==='done')return;
+        img.onload=null;img.onerror=null;
+        img.removeAttribute('src'); // The reserved slot stays in place.
         finish(t);
       };
       img.loading='eager';
       img.fetchPriority=offscreen?'low':'high';
-      img.src=fullUrl;
-      if(img.complete && img.naturalWidth>0)img.onload();
+      img.src=fullUrl;  // Original fetched once; no preload duplicate.
+      if(img.complete&&img.naturalWidth>0)img.onload();
     }
     function finish(t){
       if(t.status==='done')return;
-      t.status='done';
-      running=Math.max(0,running-1);
-      queueDrain();
+      t.status='done';running=Math.max(0,running-1);
+      queueDrain(); // Continue through ALL remaining photos in distance order.
     }
     function remove(img){
-      const t=waiting.get(img);
-      if(t){t.cancelled=true;nearObserver?.unobserve(t.target);t.tiny?.remove();waiting.delete(img);if(t.status==='loading')finish(t);}
-      img.onload=null;
-      img.onerror=null;
-      img.removeAttribute('src');
-      img.removeAttribute('srcset');
-      img.removeAttribute('data-cms-preview-ready');
+      const t=tasks.get(img);
+      if(t){t.cancelled=true;t.tiny?.remove();tasks.delete(img);if(t.status==='loading')finish(t);}
+      img.onload=null;img.onerror=null;
+      img.removeAttribute('src');img.removeAttribute('srcset');
       img.removeAttribute('data-cms-image-ready');
     }
-    let nextIndex=0;
     function set(img,source,options={}){
       if(!img)return;
       remove(img);
-      img.classList.add('cms-photo-v33');
+      img.classList.add('cms-photo-v34');
       if(!source)return;
-      const target=options.target || img.closest('.memory-photo,.nav-polaroid,.portrait,.sketch-photo,.image-tile,.film-frame,.gallery button') || img;
-      const task={img,source:new URL(source,document.baseURI).href,target,onReady:options.onReady,
-                  rank:options.priority==='low'?2:options.priority==='high'?0:1,
-                  index:nextIndex++, status:'pending',near:false,cancelled:false,fullReady:false};
-      img.dataset.cmsFullSrc=task.source;
+      const target=options.target||img.closest('.memory-photo,.nav-polaroid,.portrait,.sketch-photo,.image-tile,.film-frame,.gallery button')||img;
+      const url=new URL(source,document.baseURI).href;
+      if(target.matches('.image-tile,button[data-lightbox]')){
+        // Freeze this element's size BEFORE any image loads. The actual aspect
+        // ratio is recorded for the next visit, not applied mid-scroll.
+        const ratio=photoRatio(url,options.shapeIndex||0);
+        target.dataset.cmsRatio=String(ratio);
+        target.style.setProperty('--cms-photo-ratio',String(ratio));
+        target.classList.add('cms-stable-tile','cms-photo-slot');
+      }
+      const t={img,source:url,target,onReady:options.onReady,
+        rank:options.priority==='high'?0:options.priority==='low'?2:1,
+        index:nextIndex++,status:'pending',cancelled:false,fullReady:false,tiny:null};
+      img.dataset.cmsFullSrc=url;
       img.decoding='async';
-      // The browser must not prefetch offscreen full-resolution images on its own.
-      img.removeAttribute('loading');
-      img.removeAttribute('fetchpriority');
-      if(target.matches('.image-tile,.gallery button')) target.classList.add('cms-photo-slot');
-      waiting.set(img,task);
-      byTarget.set(target,task);
-      if(nearObserver)nearObserver.observe(target);
-      else {task.near=true;queueDrain();}
-      // Give immediately visible images a head-start instead of waiting for the observer callback.
-      if(distance(task)===0){task.near=true;queueDrain();}
+      img.removeAttribute('loading');img.removeAttribute('fetchpriority');
+      tasks.set(img,t);
+      queueDrain();
     }
     return {set,remove};
   }
@@ -241,9 +254,8 @@
       for (let start = 0; start < children.length; start += columns) {
         const row = children.slice(start, start + columns);
         const ratios = row.map(item => {
-          const img = item.querySelector('img');
-          return (img?.naturalWidth > 0 && img?.naturalHeight > 0)
-            ? img.naturalWidth / img.naturalHeight : 4 / 3;
+          const ratio = Number(item.dataset.cmsRatio);
+          return Number.isFinite(ratio) && ratio > 0 ? ratio : 4 / 3;
         });
         const total = ratios.reduce((sum, ratio) => sum + ratio, 0);
         const usable = Math.max(1, available - gap * (row.length - 1) - 2);
@@ -261,9 +273,7 @@
       pending = true;
       requestAnimationFrame(layout);
     }
-    container.addEventListener('load', e => {
-      if (e.target.tagName === 'IMG') schedule();
-    }, true);
+    // Do not relayout when a photo loads: its tile geometry is already frozen.
     new MutationObserver(schedule).observe(container, {childList: true});
     new ResizeObserver(() => {
       const w = container.clientWidth;
@@ -316,7 +326,7 @@
     return siteRoot + encoded.join('/');
   }
   const put = (node, text) => { if(node && text !== undefined && text !== null) node.textContent = String(text); };
-  // Only Pages CMS content supplies photo URLs. The visible-first loader handles
+  // Only Pages CMS content supplies photo URLs. The V34 image loader handles
   // loading priorities, optional SMALL previews, and missing images.
   function setCmsImage(img,source,options={}){
     imageLoader.set(img,source,options);
@@ -347,7 +357,7 @@
       b.style.setProperty('--tilt', (((i%5)-2)*.34)+'deg');
       b.setAttribute('aria-label',`View ${label.toLowerCase()} image ${i+1}`);
       const img=document.createElement('img');img.loading='lazy';img.decoding='async';img.alt=`${label} image ${i+1}`;
-      setCmsImage(img,src);
+      setCmsImage(img,src,{shapeIndex:i,target:b});
       b.append(img);
       b.addEventListener('click',()=>{
         const overlay=document.getElementById('overlay');
