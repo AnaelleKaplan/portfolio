@@ -410,7 +410,7 @@
       b.addEventListener('click',()=>{
         const overlay=document.getElementById('overlay');
         document.getElementById('overlay-image').src=src;
-        document.getElementById('overlay-title').textContent=label;
+        document.getElementById('overlay-title').textContent='';
         document.getElementById('overlay-text').textContent='';
         document.getElementById('overlay-text').style.display='none';
         overlay.classList.add('open');document.body.style.overflow='hidden';
@@ -419,6 +419,42 @@
     });
     root.replaceChildren(fragment);
   }
+  // V37: Optional one-line CMS descriptions, inserted below each gallery title.
+  // We create them in JS to avoid replacing the user's customized index.html.
+  const galleryDescriptionStyle=document.createElement('style');
+  galleryDescriptionStyle.dataset.cmsGalleryDescriptions='v37';
+  galleryDescriptionStyle.textContent=`
+    .image-section .cms-gallery-description {
+      max-width:1320px;
+      margin:-16px auto 30px;
+      padding:0 30px;
+      color:#cbbb9f;
+      font-size:clamp(13px,1.25vw,15px);
+      line-height:1.75;
+      letter-spacing:.01em;
+    }
+    .image-section .cms-gallery-description[hidden] { display:none !important; }
+    @media(max-width:760px) { .image-section .cms-gallery-description { padding:0 22px; } }
+    /* Homepage Stills / Worldbuilding lightbox: show artwork only, no title underneath. */
+    #overlay .popup-info { display:none !important; }
+  `;
+  document.head.appendChild(galleryDescriptionStyle);
+  function setGalleryDescription(sectionId, value) {
+    const section=document.getElementById(sectionId);
+    const heading=section?.querySelector('.section-heading');
+    if(!heading)return;
+    let description=section.querySelector('.cms-gallery-description');
+    if(!description){
+      description=document.createElement('p');
+      description.className='cms-gallery-description';
+      description.hidden=true;
+      heading.insertAdjacentElement('afterend',description);
+    }
+    const text=typeof value==='string'?value.trim():'';
+    description.textContent=text;
+    description.hidden=!text;
+  }
+
   function applySite(site) {
     if (!site || typeof site !== 'object') return;
     put(document.querySelector('.topnav .logo'), site.site_name);
@@ -471,6 +507,8 @@
         setCmsImage(el.querySelector('img'),null);
       });
     }
+    setGalleryDescription('stills',site.stills_description);
+    setGalleryDescription('worlds',site.worlds_description);
     // The default remains the previous CMS behavior until custom columns are filled.
     const stillsLayout=site.stills_layout === 'rows' ? 'rows' : 'masonry';
     const worldsLayout=site.worlds_layout === 'masonry' ? 'masonry' : 'rows';
