@@ -93,6 +93,10 @@ content:
           media: images
           multiple:
             max: 12
+      - name: stills_description
+        label: Short text below Stills heading
+        description: Optional one-line introduction shown below the Stills title.
+        type: string
       - name: stills
         label: Stills — main images (Ordered rows / collage fallback)
         type: image
@@ -134,6 +138,10 @@ content:
           media: images
           multiple:
             max: 24
+      - name: worlds_description
+        label: Short text below Worldbuilding heading
+        description: Optional one-line introduction shown below the Worldbuilding title.
+        type: string
       - name: worlds
         label: Worldbuilding — main images (Ordered rows / collage fallback)
         type: image
